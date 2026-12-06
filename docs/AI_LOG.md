@@ -136,3 +136,17 @@ Dokumen ini mencatat setiap tugas yang dikerjakan dengan bantuan agen AI, berkas
 - **Bagian yang perlu diperiksa manusia:**
   - Jalankan sel Langkah 2 sampai Langkah 7 secara berurutan di kernel notebook untuk memastikan seluruh impor modul dan alur eksekusi berjalan sesuai harapan.
   - Periksa `git status` dan lakukan commit untuk struktur modular baru ini.
+
+
+---
+
+### [2026-12-06] - Tugas T10: Evaluasi Efektivitas (Langkah 8)
+- **Tugas:** Mengimplementasikan metrik evaluasi efektivitas (`ndcg_at_k`, `average_precision`, `reciprocal_rank`, `precision_at_k`) serta evaluasi per kueri dan ringkasan sistem pada Langkah 8 `ihsg_search.ipynb` sesuai SPEC 4.6.
+- **Berkas yang dibuat / diubah:**
+  - `evaluation/effectiveness.py`: Modul baru berisi perhitungan nDCG@10, AP/MAP, RR/MRR, P@10, `load_queries()`, `summarize_effectiveness()`, dan `evaluate_effectiveness()` dengan proteksi `RuntimeError` bila qrels belum ada, penyaringan kueri tanpa dokumen relevan (`rel >= 1`), serta penyimpanan ke `results/per_query.csv`.
+  - `ihsg_search.ipynb`: Menambahkan sel kode orchestrator Langkah 8 memanggil `evaluate_effectiveness()` dan membersihkan seluruh output sel notebook.
+  - `results/per_query.csv`: Keluaran metrik efektivitas per kueri untuk sistem BM25, Dense, dan Hybrid.
+  - `docs/AI_LOG.md`: Menambahkan entri catatan pekerjaan T10.
+- **Bagian yang perlu diperiksa manusia:**
+  - Periksa hasil metrik di `results/per_query.csv` dan tabel ringkasan saat menjalankan Langkah 8 di notebook.
+  - Tinjau `git status` dan lakukan commit untuk T10.
