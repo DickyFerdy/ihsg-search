@@ -150,3 +150,17 @@ Dokumen ini mencatat setiap tugas yang dikerjakan dengan bantuan agen AI, berkas
 - **Bagian yang perlu diperiksa manusia:**
   - Periksa hasil metrik di `results/per_query.csv` dan tabel ringkasan saat menjalankan Langkah 8 di notebook.
   - Tinjau `git status` dan lakukan commit untuk T10.
+
+
+---
+
+### [2026-12-11] - Tugas T11 (Bagian 1): Evaluasi Efisiensi (Langkah 9)
+- **Tugas:** Mengimplementasikan pengukuran latensi pencarian (dengan pemanasan wajib dan rotasi urutan sistem bergilir), pengukuran memori RSS pada subproses Python bersih (termasuk model `multilingual-e5-small` + `torch`), serta ukuran berkas indeks di disk pada Langkah 9 `ihsg_search.ipynb` sesuai SPEC 4.7.
+- **Berkas yang dibuat / diubah:**
+  - `evaluation/efficiency.py`: Modul baru berisi `measure_latency()`, `measure_index_sizes()`, `measure_memory_isolated()`, dan `evaluate_efficiency()` yang menggabungkan ringkasan efektivitas dan efisiensi ke `results/summary.csv`.
+  - `ihsg_search.ipynb`: Menambahkan sel kode orchestrator Langkah 9 memanggil `evaluate_efficiency()` dan membersihkan seluruh output sel notebook.
+  - `results/summary.csv`: Ringkasan lengkap metrik efektivitas dan efisiensi untuk BM25, Dense, dan Hybrid.
+  - `docs/AI_LOG.md`: Menambahkan entri catatan pekerjaan T11 (Bagian 1).
+- **Bagian yang perlu diperiksa manusia:**
+  - Periksa angka latensi, memori RSS, dan ukuran indeks pada `results/summary.csv`.
+  - Tinjau `git status` dan lakukan commit untuk Langkah 9.
