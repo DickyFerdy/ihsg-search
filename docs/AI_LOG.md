@@ -179,3 +179,16 @@ Dokumen ini mencatat setiap tugas yang dikerjakan dengan bantuan agen AI, berkas
 - **Bagian yang perlu diperiksa manusia:**
   - Kolom `catatan_penyebab` pada `results/error_analysis.csv` wajib diisi manual oleh manusia setelah membuka hasil teratas tiap kueri (misalnya memakai `inspect_query_top_results()`). Agen tidak menyimpulkan penyebab error.
   - Tinjau `git status` dan lakukan commit untuk Langkah 10.
+
+
+---
+
+### [2026-12-11] - Tugas T7 / Langkah 11: Antarmuka Web Streamlit (`app.py`)
+- **Tugas:** Membangun antarmuka web pencarian interaktif berbasis Streamlit (`app.py`) serta menambahkan sel demonstrasi `cari()` pada Langkah 11 `ihsg_search.ipynb` sesuai SPEC 4.9.
+- **Berkas yang dibuat / diubah:**
+  - `app.py`: Aplikasi web Streamlit dengan input kata kunci, contoh kueri cepat (`st.pills`), pilihan metode (`Hybrid RRF`, `BM25 Okapi`, `Dense FAISS`), slider top-k (`5–30`), tampilan hasil mode kartu dan tabel (`st.dataframe`), tautan langsung ke artikel CNBC Indonesia, waktu pencarian (ms), serta tab ringkasan evaluasi (`results/summary.csv` & `results/significance.csv`).
+  - `ihsg_search.ipynb`: Menambahkan sel kode Langkah 11 untuk demonstrasi fungsi `cari("IHSG anjlok")` dan perintah menjalankan `streamlit run app.py`, serta membersihkan seluruh output sel notebook.
+  - `docs/AI_LOG.md`: Menambahkan entri catatan pekerjaan Langkah 11 / T7.
+- **Bagian yang perlu diperiksa manusia:**
+  - Jalankan `streamlit run app.py` untuk memeriksa tampilan antarmuka web secara visual di browser.
+  - Tinjau `git status` dan lakukan commit untuk Langkah 11.
