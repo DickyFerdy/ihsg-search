@@ -72,12 +72,25 @@ def load_qrels(pool_path=None, qrels_path=None) -> dict[str, dict[str, int]] | N
     if Path(pool_path).exists():
         rows = read_csv_robust(pool_path)
         valid_judgements = []
+        empty_count = 0
+        invalid_values = set()
         for r in rows:
             rel_str = r.get("rel", "").strip()
             if rel_str in ["0", "1", "2"] and "qid" in r and "docid" in r:
                 valid_judgements.append((r["qid"], r["docid"], int(rel_str)))
+            elif rel_str == "":
+                empty_count += 1
+            else:
+                invalid_values.add(rel_str)
 
         if valid_judgements:
+            if empty_count > 0 or invalid_values:
+                warn_parts = []
+                if empty_count > 0:
+                    warn_parts.append(f"{empty_count} baris rel kosong")
+                if invalid_values:
+                    warn_parts.append(f"nilai rel tidak valid {sorted(invalid_values)}")
+                print(f"Peringatan: melewati {', '.join(warn_parts)} pada {pool_path}.")
             qrels = {}
             for qid, docid, rel in valid_judgements:
                 if qid not in qrels:

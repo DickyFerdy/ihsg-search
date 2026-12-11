@@ -6,6 +6,7 @@ dengan antarmuka pencarian terstandarisasi search(query, k).
 
 import json
 import pickle
+from pathlib import Path
 
 from rank_bm25 import BM25Okapi
 
@@ -18,7 +19,7 @@ def load_corpus(corpus_path=None) -> list[dict]:
 
     Mengembalikan daftar objek dokumen [id, title, date, text, url].
     """
-    corpus_path = corpus_path or config.PATH_CORPUS
+    corpus_path = Path(corpus_path or config.PATH_CORPUS)
     if not corpus_path.exists():
         print(f"Peringatan: Berkas korpus {corpus_path} belum ditemukan.")
         return []
@@ -71,7 +72,7 @@ class BM25Retriever:
 
 def build_or_load_bm25_index(corpus: list[dict], index_path=None) -> BM25Retriever:
     """Membangun indeks BM25 jika belum ada atau memuat dari berkas token pickle secara idempoten."""
-    index_path = index_path or config.PATH_BM25_TOKENS
+    index_path = Path(index_path or config.PATH_BM25_TOKENS)
     if not corpus:
         print("Korpus kosong. Indeks BM25 tidak dibangun.")
         return BM25Retriever([], [])

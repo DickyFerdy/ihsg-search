@@ -5,6 +5,7 @@ cosine similarity pada vektor embedding ternormalisasi.
 """
 
 import json
+from pathlib import Path
 
 import faiss
 import numpy as np
@@ -70,8 +71,8 @@ def build_or_load_dense_index(
     model_instance=None,
 ) -> DenseRetriever:
     """Membangun indeks dense FAISS jika belum ada atau memuat dari disk secara idempoten."""
-    index_path = index_path or config.PATH_FAISS_INDEX
-    ids_path = ids_path or config.PATH_DENSE_IDS
+    index_path = Path(index_path or config.PATH_FAISS_INDEX)
+    ids_path = Path(ids_path or config.PATH_DENSE_IDS)
     model_name = model_name or config.EMBED_MODEL
 
     if not corpus:

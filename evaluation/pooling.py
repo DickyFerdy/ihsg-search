@@ -7,6 +7,7 @@ menggabungkan secara unik, dan mengekspornya ke pool_to_label.csv.
 import csv
 import hashlib
 import random
+from pathlib import Path
 
 import config
 from retrieval.bm25 import load_corpus
@@ -33,9 +34,9 @@ def generate_pool(
     - Tulis ke pool_to_label.csv dengan kolom: qid, query, docid, title, url, snippet, rel.
     - Kolom 'rel' WAJIB KOSONG (penilaian manual manusia).
     """
-    queries_path = queries_path or config.PATH_QUERIES
-    pool_path = pool_path or config.PATH_POOL_TO_LABEL
-    qrels_path = qrels_path or config.PATH_QRELS
+    queries_path = Path(queries_path or config.PATH_QUERIES)
+    pool_path = Path(pool_path or config.PATH_POOL_TO_LABEL)
+    qrels_path = Path(qrels_path or config.PATH_QRELS)
     pool_depth = pool_depth if pool_depth is not None else config.POOL_DEPTH
     seed = seed if seed is not None else config.SEED
 

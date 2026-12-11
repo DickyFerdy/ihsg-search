@@ -4,15 +4,20 @@ Menyediakan algoritma RRF, kelas HybridRetriever, fungsi pencarian terpadu `cari
 dan fungsi pemuatan seluruh sistem retrieval `load_system()`.
 """
 
+from __future__ import annotations
+
 import os
 from functools import partial
+from typing import TYPE_CHECKING
 
 import pandas as pd
 import psutil
 
 import config
-from retrieval.bm25 import BM25Retriever, load_corpus, build_or_load_bm25_index
-from retrieval.dense import DenseRetriever, build_or_load_dense_index
+
+if TYPE_CHECKING:
+    from retrieval.bm25 import BM25Retriever
+    from retrieval.dense import DenseRetriever
 
 
 def reciprocal_rank_fusion(
@@ -125,6 +130,8 @@ def load_system(corpus=None):
     print("Memuat sistem retrieval dan mengukur estimasi konsumsi memori...")
     mem_baseline = get_process_memory_mb()
 
+    from retrieval.bm25 import load_corpus, build_or_load_bm25_index
+
     if corpus is None:
         corpus = load_corpus()
     corpus_lookup = {doc["id"]: doc for doc in corpus}
@@ -133,7 +140,11 @@ def load_system(corpus=None):
     mem_after_bm25 = get_process_memory_mb()
     bm25_mem = max(0.0, mem_after_bm25 - mem_baseline)
 
+    from retrieval.dense import build_or_load_dense_index
+
     dense_ret = build_or_load_dense_index(corpus)
+    if dense_ret.index is not None:
+        _ = dense_ret.model
     mem_after_dense = get_process_memory_mb()
     dense_mem = max(0.0, mem_after_dense - mem_after_bm25)
 
@@ -146,7 +157,7 @@ def load_system(corpus=None):
         "Hybrid": hybrid_mem,
     }
 
-    print("Pemuatan sistem selesai. Estimasi Memori RSS:")
+    print("Pemuatan sistem selesai. Estimasi Memori RSS (akurat pada kernel baru; pengukuran terisolasi di Langkah 9):")
     print(f"- BM25          : ~{bm25_mem:.1f} MB")
     print(f"- Dense (e5+FAISS): ~{dense_mem:.1f} MB")
     print(f"- Hybrid (Total): ~{hybrid_mem:.1f} MB")

@@ -108,7 +108,7 @@ def show_crawler_launcher():
         description="target_docs (jumlah):", style=field_style, layout=field_layout,
     )
     delay_input = widgets.BoundedFloatText(
-        value=float(default_delay), min=0.0, max=60.0, step=0.5,
+        value=float(default_delay), min=2.0, max=60.0, step=0.5,
         description="crawl_delay (detik):", style=field_style, layout=field_layout,
     )
     max_fetch_input = widgets.BoundedIntText(

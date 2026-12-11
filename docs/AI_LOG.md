@@ -192,3 +192,18 @@ Dokumen ini mencatat setiap tugas yang dikerjakan dengan bantuan agen AI, berkas
 - **Bagian yang perlu diperiksa manusia:**
   - Jalankan `streamlit run app.py` untuk memeriksa tampilan antarmuka web secara visual di browser.
   - Tinjau `git status` dan lakukan commit untuk Langkah 11.
+
+
+---
+
+### [2026-12-11] - Perbaikan Bug Audit Kode (Poin 1–9)
+- **Tugas:** Memperbaiki seluruh temuan audit kode pada crawler, pengukuran memori, analisis statistik, penanganan argumen `Path`, pembacaan `qrels`, `app.py`, dan petunjuk Streamlit di Langkah 11 `ihsg_search.ipynb`.
+- **Berkas yang dibuat / diubah:**
+  - `crawler/ui.py` & `crawler/crawler.py`: Menegakkan batas minimal `crawl_delay >= 2.0` detik, menambahkan pembacaan `robots.txt` via session proyek (`_load_robots_parser` & `_can_fetch_url`), prioritas timestamp terbaru pada antrean BFS (`_url_sort_key`), pengecekan `issubset` pada mode reproduksi, dan proteksi agar `corpus_urls.txt` tidak terpotong bila mode reproduksi dijeda.
+  - `retrieval/hybrid.py`: Menunda impor `retrieval.bm25`/`retrieval.dense` ke dalam `load_system()` dan memuat bobot `dense_ret.model` agar pengukuran RSS Langkah 5 akurat.
+  - `evaluation/analysis.py`: Menggunakan `np.allclose(diff, mean_diff)` pada `compute_significance()` untuk mencegah *floating-point cancellation* serta memvalidasi kelengkapan kolom sistem di `compute_error_analysis()`.
+  - `retrieval/bm25.py`, `retrieval/dense.py`, & `evaluation/pooling.py`: Membungkus argumen path dengan `Path(...)` agar aman menerima `str` maupun `Path`.
+  - `evaluation/qrels.py`: Menambahkan peringatan informatif bila ada baris `rel` kosong atau bernilai tidak valid.
+  - `app.py` & `ihsg_search.ipynb`: Menghapus unused `import json`, menambahkan peringatan jika korpus kosong di `app.py`, serta memperbarui perintah menjalankan Streamlit di Langkah 11 menjadi `.venv\Scripts\python.exe -m streamlit run app.py`.
+- **Bagian yang perlu diperiksa manusia:**
+  - Tinjau diff git dan lakukan commit bila sudah sesuai.

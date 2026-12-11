@@ -5,8 +5,10 @@ untuk mengumpulkan artikel berita pasar modal/IHSG.
 """
 
 import json
+import re
 import time
 import urllib.parse
+import urllib.robotparser
 import xml.etree.ElementTree as ET
 
 import requests
@@ -15,6 +17,8 @@ from bs4 import BeautifulSoup
 import config
 from crawler.extractor import ARTICLE_URL_PATTERN, is_allowed_url, extract_article
 
+_URL_TIMESTAMP_RE = re.compile(r"/market/(\d{14})-")
+
 
 def _count_existing_corpus() -> int:
     """Menghitung jumlah artikel yang saat ini tersimpan di PATH_CORPUS."""
@@ -22,6 +26,43 @@ def _count_existing_corpus() -> int:
         return 0
     with open(config.PATH_CORPUS, "r", encoding="utf-8") as f:
         return sum(1 for line in f if line.strip())
+
+
+def _load_robots_parser(
+    session,
+    user_agent: str,
+    request_timeout: int,
+    robots_url: str = "https://www.cnbcindonesia.com/robots.txt",
+):
+    """Mengambil dan mem-parse robots.txt memakai session proyek, bukan urllib.robotparser.read()."""
+    try:
+        resp = session.get(robots_url, timeout=request_timeout)
+        if resp.status_code != 200:
+            print(f"Peringatan: robots.txt mengembalikan HTTP {resp.status_code}; memakai aturan konservatif lokal.")
+            return None
+        rp = urllib.robotparser.RobotFileParser()
+        rp.parse(resp.text.splitlines())
+        return rp
+    except Exception as exc:
+        print(f"Peringatan: gagal membaca robots.txt ({type(exc).__name__}); memakai aturan konservatif lokal.")
+        return None
+
+
+def _can_fetch_url(url: str, rp, user_agent: str) -> bool:
+    """Memeriksa kepatuhan URL terhadap batas konservatif lokal dan robots.txt."""
+    if not is_allowed_url(url):
+        return False
+    if rp is not None and not rp.can_fetch(user_agent, url):
+        return False
+    return True
+
+
+def _url_sort_key(url: str) -> tuple[int, int]:
+    """Urutkan prioritas antrean: slug memuat 'ihsg' lebih dulu, lalu timestamp terbaru."""
+    ihsg_prio = 0 if "ihsg" in url.lower() else 1
+    match = _URL_TIMESTAMP_RE.search(url)
+    ts_prio = -int(match.group(1)) if match else 0
+    return (ihsg_prio, ts_prio)
 
 
 def _create_default_ui(target_docs: int):
@@ -60,6 +101,10 @@ def run_crawler(
     email = (config.CONTACT_EMAIL if contact_email is None else contact_email).strip()
     if not email:
         raise ValueError("Crawling ditolak: CONTACT_EMAIL wajib diisi sebelum menjalankan crawler.")
+    if session is None and crawl_delay < 2.0:
+        raise ValueError("Crawling ditolak: CRAWL_DELAY tidak boleh kurang dari 2.0 detik.")
+
+    user_agent = f"IR-Course-Bot/1.0 (tugas kuliah Information Retrieval; kontak: {email})"
 
     update_ui = ui_updater if ui_updater is not None else _create_default_ui(target_docs)
     update_ui(
@@ -88,9 +133,9 @@ def run_crawler(
 
     if session is None:
         session = requests.Session()
-        session.headers.update({
-            "User-Agent": f"IR-Course-Bot/1.0 (tugas kuliah Information Retrieval; kontak: {email})"
-        })
+        session.headers.update({"User-Agent": user_agent})
+
+    rp = _load_robots_parser(session, user_agent, request_timeout)
 
     update_ui(
         "Memuat riwayat visited_urls dan known_urls...",
@@ -112,15 +157,16 @@ def run_crawler(
     if use_corpus_urls and config.PATH_CORPUS_URLS.exists():
         with open(config.PATH_CORPUS_URLS, "r", encoding="utf-8") as f:
             target_urls = [line.strip() for line in f if line.strip()]
-        needed_urls = [u for u in target_urls if u not in existing_docs]
-        if needed_urls:
-            known_urls = needed_urls
-            reproduce_mode = True
-            update_ui(
-                f"Mode reproduksi aktif: {len(needed_urls)} URL target dimuat dari corpus_urls.txt.",
-                f"Artikel lokal: {len(existing_docs)}/{target_docs}",
-                saved=len(existing_docs),
-            )
+        if set(existing_docs.keys()).issubset(set(target_urls)):
+            needed_urls = [u for u in target_urls if u not in existing_docs]
+            if needed_urls:
+                known_urls = needed_urls
+                reproduce_mode = True
+                update_ui(
+                    f"Mode reproduksi aktif: {len(needed_urls)} URL target dimuat dari corpus_urls.txt.",
+                    f"Artikel lokal: {len(existing_docs)}/{target_docs}",
+                    saved=len(existing_docs),
+                )
 
     if not known_urls and not reproduce_mode:
         sitemaps = [
@@ -140,7 +186,7 @@ def run_crawler(
                     ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
                     for loc in root.findall(".//sm:loc", ns):
                         u = loc.text.strip() if loc.text else ""
-                        if u and ARTICLE_URL_PATTERN.match(u) and is_allowed_url(u) and u not in visited_urls:
+                        if u and ARTICLE_URL_PATTERN.match(u) and _can_fetch_url(u, rp, user_agent) and u not in visited_urls:
                             known_urls.append(u)
                 time.sleep(crawl_delay)
             except Exception as e:
@@ -150,7 +196,9 @@ def run_crawler(
                     saved=len(existing_docs),
                 )
 
-    known_urls.sort(key=lambda u: (0 if "ihsg" in u.lower() else 1))
+    if not reproduce_mode:
+        known_urls.sort(key=_url_sort_key)
+    known_set = set(known_urls)
     consecutive_errors = 0
     fetch_count = 0
     saved_count = len(existing_docs)
@@ -167,7 +215,8 @@ def run_crawler(
         with open(config.PATH_CORPUS, "a", encoding="utf-8") as corpus_file:
             while known_urls and saved_count < target_docs and fetch_count < max_fetches:
                 url = known_urls.pop(0)
-                if url in visited_urls:
+                known_set.discard(url)
+                if url in visited_urls or not _can_fetch_url(url, rp, user_agent):
                     continue
                 visited_urls.add(url)
                 fetch_count += 1
@@ -221,8 +270,9 @@ def run_crawler(
                         for a_tag in soup.find_all("a", href=True):
                             href = a_tag["href"]
                             full_u = urllib.parse.urljoin(url, href).split("#")[0]
-                            if ARTICLE_URL_PATTERN.match(full_u) and is_allowed_url(full_u):
-                                if full_u not in visited_urls and full_u not in known_urls:
+                            if ARTICLE_URL_PATTERN.match(full_u) and _can_fetch_url(full_u, rp, user_agent):
+                                if full_u not in visited_urls and full_u not in known_set:
+                                    known_set.add(full_u)
                                     if "ihsg" in full_u.lower():
                                         known_urls.insert(0, full_u)
                                     else:
@@ -297,9 +347,12 @@ def run_crawler(
             for line in f:
                 if line.strip():
                     all_corpus_urls.append(json.loads(line)["url"])
-    with open(config.PATH_CORPUS_URLS, "w", encoding="utf-8") as f:
-        for u in all_corpus_urls:
-            f.write(u + "\n")
+
+    # Jangan menimpa daftar URL reproduksi jika proses dijeda atau masih ada target yang belum selesai
+    if not (reproduce_mode and (interrupted or known_urls)):
+        with open(config.PATH_CORPUS_URLS, "w", encoding="utf-8") as f:
+            for u in all_corpus_urls:
+                f.write(u + "\n")
 
     if interrupted:
         final_style = "warning"

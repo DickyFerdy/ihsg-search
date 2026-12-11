@@ -1,6 +1,5 @@
 """Antarmuka web interaktif berbasis Streamlit untuk mesin pencari berita IHSG."""
 
-import json
 import time
 from pathlib import Path
 
@@ -208,7 +207,13 @@ if search_tab.open:
 
         results_slot = st.container()
 
-        if not active_query:
+        if corpus_total == 0:
+            results_slot.warning(
+                "Korpus berita belum tersedia (`data/corpus.jsonl` kosong atau tidak ditemukan). "
+                "Jalankan Langkah 3 dan Langkah 4 pada `ihsg_search.ipynb` terlebih dahulu.",
+                icon=":material/warning:",
+            )
+        elif not active_query:
             results_slot.info(
                 "Masukkan kata kunci atau pilih contoh kueri di atas untuk memulai pencarian.",
                 icon=":material/info:",

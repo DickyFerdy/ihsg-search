@@ -38,7 +38,7 @@ def compute_significance(
 
         if n_queries < 2 or np.allclose(diff, 0.0):
             t_stat, t_pvalue = 0.0, 1.0
-        elif np.std(diff, ddof=1) == 0.0:
+        elif np.allclose(diff, mean_diff):
             t_stat, t_pvalue = float(np.sign(mean_diff) * np.inf), 0.0
         else:
             res_t = stats.ttest_rel(a, b)
@@ -98,9 +98,13 @@ def compute_error_analysis(
         .to_dict()
     )
     pivoted = per_query_df.pivot(index="qid", columns="system", values=metric_col)
+    required_systems = ["BM25", "Dense", "Hybrid"]
+    missing = [s for s in required_systems if s not in pivoted.columns]
+    if missing:
+        raise ValueError(f"Kolom sistem belum lengkap pada hasil evaluasi: {missing}")
 
     rows = []
-    for qid, row in pivoted.iterrows():
+    for qid, row in pivoted[required_systems].dropna().iterrows():
         bm25_val = float(row["BM25"])
         dense_val = float(row["Dense"])
         hybrid_val = float(row["Hybrid"])
