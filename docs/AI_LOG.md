@@ -164,3 +164,18 @@ Dokumen ini mencatat setiap tugas yang dikerjakan dengan bantuan agen AI, berkas
 - **Bagian yang perlu diperiksa manusia:**
   - Periksa angka latensi, memori RSS, dan ukuran indeks pada `results/summary.csv`.
   - Tinjau `git status` dan lakukan commit untuk Langkah 9.
+
+
+---
+
+### [2026-12-11] - Tugas T11 (Bagian 2): Uji Signifikansi dan Analisis Error (Langkah 10)
+- **Tugas:** Mengimplementasikan uji signifikansi statistik (paired t-test dan Wilcoxon) antarmetode serta pemetaan analisis error (5 kueri terbaik dan 5 kueri terburuk berdasarkan selisih nDCG@10 Hybrid dikurangi BM25) pada Langkah 10 `ihsg_search.ipynb` sesuai SPEC 4.8.
+- **Berkas yang dibuat / diubah:**
+  - `evaluation/analysis.py`: Modul baru berisi `compute_significance()`, `compute_error_analysis()`, `inspect_query_top_results()`, dan `run_significance_and_error_analysis()` yang menyimpan `results/significance.csv` dan `results/error_analysis.csv` secara idempoten.
+  - `ihsg_search.ipynb`: Menambahkan sel kode orchestrator Langkah 10 memanggil `run_significance_and_error_analysis()` dan membersihkan seluruh output sel notebook.
+  - `results/significance.csv`: Hasil uji t berpasangan dan uji Wilcoxon untuk pasangan Hybrid vs BM25, Hybrid vs Dense, dan Dense vs BM25.
+  - `results/error_analysis.csv`: Daftar kueri terurut berdasarkan selisih nDCG@10 Hybrid - BM25 dengan kolom `catatan_penyebab` dibiarkan kosong.
+  - `docs/AI_LOG.md`: Menambahkan entri catatan pekerjaan T11 (Bagian 2).
+- **Bagian yang perlu diperiksa manusia:**
+  - Kolom `catatan_penyebab` pada `results/error_analysis.csv` wajib diisi manual oleh manusia setelah membuka hasil teratas tiap kueri (misalnya memakai `inspect_query_top_results()`). Agen tidak menyimpulkan penyebab error.
+  - Tinjau `git status` dan lakukan commit untuk Langkah 10.
