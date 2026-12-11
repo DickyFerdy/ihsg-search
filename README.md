@@ -1,0 +1,161 @@
+# Mini Search Engine Berita IHSG (CNBC Indonesia)
+
+Proyek akhir mata kuliah **Information Retrieval** yang membangun mesin pencari berita Indeks Harga Saham Gabungan (IHSG) dari CNBC Indonesia kanal `/market/` dan membandingkan efektivitas serta efisiensi antara **BM25 Okapi** (baseline leksikal), **Dense Retrieval** (`intfloat/multilingual-e5-small` + FAISS), dan **Hybrid Fusion** (Reciprocal Rank Fusion / RRF).
+
+Pertanyaan penelitian:
+1. Apakah **Hybrid BM25 + Dense (RRF)** lebih efektif daripada **BM25** saja pada korpus berita pasar modal berbahasa Indonesia?
+2. Berapa biaya latensi, konsumsi memori RAM (RSS), dan ukuran indeks yang menyertainya?
+
+---
+
+## Struktur Proyek
+
+```text
+ihsg-search/
+├── ihsg_search.ipynb         # Notebook utama orchestrator pipeline (Langkah 1-11)
+├── app.py                    # Antarmuka web interaktif berbasis Streamlit
+├── config.py                 # Konfigurasi terpusat, parameter, seed, dan path berkas
+├── requirements.txt          # Daftar dependensi Python proyek
+├── setup/                    # Widget instalasi dependensi untuk Langkah 1 notebook
+├── crawler/                  # Pengambilan korpus (robots.txt, extractor, BFS, UI widget)
+├── preprocess/               # Praproses teks bahasa Indonesia (normalisasi, stopword, stemmer)
+├── retrieval/                # Retriever BM25 Okapi, Dense FAISS, Hybrid RRF, fungsi cari()
+├── evaluation/               # Pooling, pembaca qrels, metrik efektivitas, efisiensi, signifikansi
+├── data/
+│   ├── queries.csv           # 25 kueri uji (qid, query)
+│   ├── corpus_urls.txt       # Daftar 2.000 URL korpus untuk mode reproduksi
+│   └── qrels.csv             # Ground truth relevance judgement manual (504 pasangan)
+├── results/
+│   ├── per_query.csv         # Skor nDCG@10, AP, RR, P@10 per kueri dan sistem
+│   ├── summary.csv           # Ringkasan efektivitas dan efisiensi per sistem
+│   ├── significance.csv      # Hasil uji t berpasangan dan uji Wilcoxon
+│   ├── error_analysis.csv    # Pemetaan kueri terburuk/terbaik beserta catatan penyebab manual
+│   └── top10_evidence.md     # Bukti mentah top-10 hasil tiap sistem untuk 25 kueri
+├── docs/
+│   └── AI_LOG.md             # Log transparan penggunaan alat bantu AI
+└── tests/fixtures/
+    └── artikel_contoh.html   # Fixture HTML contoh untuk pengujian offline extract_article()
+```
+
+Berkas yang **tidak di-commit** (diabaikan melalui `.gitignore` karena hak cipta artikel atau ukuran/turunan lokal): `data/corpus.jsonl`, `data/pool_to_label.csv`, `data/visited_urls.txt`, `data/known_urls.txt`, `indexes/`, dan `.venv/`.
+
+---
+
+## Konfigurasi, Parameter, dan Seed Tetap
+
+Seluruh konstanta dikelola terpusat di [config.py](file:///c:/CODING/ihsg-search/config.py):
+
+| Parameter | Nilai | Keterangan |
+|---|---|---|
+| `SEED` | `42` | Seed acak tetap untuk `random`, `numpy`, dan pengacakan pooling |
+| `TARGET_DOCS` | `2000` | Jumlah artikel korpus target |
+| `CRAWL_DELAY` | `2.0` | Jeda minimal antar permintaan HTTP crawler (detik) |
+| `MAX_FETCHES` | `8000` | Batas aman maksimum pengambilan halaman per sesi |
+| `BM25_K1` / `BM25_B` | `1.5` / `0.75` | Parameter standar BM25 Okapi (`rank_bm25`) |
+| `EMBED_MODEL` | `intfloat/multilingual-e5-small` | Model embedding multibahasa (awalan `passage: ` dan `query: `) |
+| `EMBED_MAX_LEN` / `EMBED_BATCH` | `256` / `64` | Panjang sekuens maksimum dan ukuran batch encoding |
+| `RRF_K` / `CANDIDATES` | `60` / `100` | Konstanta peredam RRF dan kedalaman kandidat per retriever |
+| `POOL_DEPTH` / `EVAL_K` | `10` / `10` | Kedalaman pooling per sistem dan cutoff metrik utama (`nDCG@10`, `P@10`) |
+
+### Ringkasan Praproses Teks (`preprocess/text.py`)
+1. Case folding (huruf kecil) dan penghapusan tautan URL (`https?://\S+|www\.\S+`).
+2. Tokenisasi regex `[a-z][a-z0-9]*` (catatan desain sengaja: token yang diawali angka seperti `"8.000"` atau `"2025"` tidak diindeks demi konsistensi reprodusibilitas).
+3. Normalisasi istilah pasar modal dan mata uang (`idx -> bei`, `dollar/usd -> dolar`, `rp -> rupiah`).
+4. Penghapusan token 1 huruf dan stopword Sastrawi + istilah web (`cnbc`, `com`, `www`, `http`, `https`).
+5. Stemming Sastrawi dengan `lru_cache(maxsize=50000)`, kecuali 10 istilah domain terproteksi: `{ihsg, bei, ojk, bi, msci, ipo, lq45, emiten, asing, ssi}`.
+
+Teks yang diindeks oleh BM25 dan Dense adalah `judul + ". " + isi`.
+
+---
+
+## Panduan Reproduksi dan Cara Menjalankan
+
+### 1. Persiapan Lingkungan
+Buat dan aktifkan virtual environment `.venv`, lalu pasang dependensi dari `requirements.txt`:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+### 2. Pengambilan Ulang Korpus (Mode Reproduksi)
+Karena isi artikel mentah (`data/corpus.jsonl`) tidak disertakan di repositori, korpus yang sama dapat dibangun ulang dari daftar URL di `data/corpus_urls.txt`:
+1. Buka `config.py` dan pastikan `CONTACT_EMAIL` diisi alamat email Anda (crawler menolak berjalan jika kosong).
+2. Jalankan Langkah 2 dan Langkah 3 pada `ihsg_search.ipynb` (disarankan uji awal dengan `TARGET_DOCS = 20` sebelum menjalankan `2000`). Crawler otomatis mengaktifkan Mode Reproduksi saat `data/corpus_urls.txt` tersedia dan mematuhi `robots.txt` serta jeda `2.0` detik per permintaan.
+
+### 3. Menjalankan Pipeline Notebook (`ihsg_search.ipynb`)
+Pilih `.venv` sebagai kernel notebook, lalu jalankan sel kode berurutan dari **Langkah 1** hingga **Langkah 11**:
+- Langkah 1–2: Instalasi & konfigurasi.
+- Langkah 3: Pengambilan korpus (`data/corpus.jsonl`).
+- Langkah 4: Praproses dan pembangunan indeks `indexes/bm25_tokens.pkl` dan `indexes/faiss.index` + `indexes/dense_ids.json`.
+- Langkah 5: Pemuatan sistem, pengukuran memori RSS, dan fungsi pencarian `cari(query, metode, k)`.
+- Langkah 6–7: Pooling (`data/pool_to_label.csv`) dan pembacaan label relevansi manual (`data/qrels.csv`).
+- Langkah 8–10: Evaluasi efektivitas, efisiensi, uji signifikansi, dan pemetaan analisis error.
+- Langkah 11: Demonstrasi pencarian `cari()`.
+
+### 4. Menjalankan Antarmuka Web Streamlit (`app.py`)
+Pastikan `data/corpus.jsonl` dan indeks di `indexes/` sudah tersedia (hasil Langkah 3–4), lalu jalankan dari terminal pada direktori root proyek:
+
+```powershell
+.venv\Scripts\python.exe -m streamlit run app.py
+```
+
+Atau setelah mengaktifkan `.venv`:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+streamlit run app.py
+```
+
+---
+
+## Ringkasan Hasil Evaluasi Aktual (2.000 Artikel, 25 Kueri Uji)
+
+### Efektivitas dan Efisiensi (`results/summary.csv`)
+
+| Sistem | Kueri | nDCG@10 | MAP | MRR | P@10 | Latensi Rata-rata (ms) | Latensi P95 (ms) | Memori RSS (MB) | Ukuran Indeks (MB) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| BM25 | 25 | 0.5738 | 0.5090 | 0.8061 | 0.564 | 2.78 | 3.96 | 36.20 | 1.71 |
+| Dense | 25 | 0.6524 | 0.5630 | 0.8366 | 0.652 | 19.15 | 20.71 | 1225.27 | 2.96 |
+| Hybrid | 25 | 0.7322 | 0.7123 | 0.9085 | 0.672 | 22.13 | 24.93 | 1261.48 | 4.67 |
+
+Catatan pengukuran efisiensi: latensi diukur pada kedalaman 100 dengan 1 putaran pemanasan wajib lalu 5 putaran bergilir (median per kueri); memori RSS diukur pada subproses Python bersih (memuat penuh `torch` dan bobot `multilingual-e5-small`).
+
+### Uji Signifikansi Statistik pada `nDCG@10` (`results/significance.csv`)
+
+| Pasangan Sistem | Selisih Rata-rata | t-statistik | p-value (t-test) | Wilcoxon W | p-value (Wilcoxon) | Signifikan ($\alpha = 0.05$) |
+|---|---:|---:|---:|---:|---:|---|
+| Hybrid vs BM25 | +0.1585 | 3.1181 | 0.0047 | 34.0 | 0.0016 | Ya (kedua uji) |
+| Hybrid vs Dense | +0.0798 | 1.5221 | 0.1411 | 90.0 | 0.1443 | Tidak |
+| Dense vs BM25 | +0.0787 | 1.5435 | 0.1358 | 55.0 | 0.0620 | Tidak |
+
+Detail pemetaan per kueri serta analisis penyebab manual tersedia pada [results/error_analysis.csv](file:///c:/CODING/ihsg-search/results/error_analysis.csv) dan [results/top10_evidence.md](file:///c:/CODING/ihsg-search/results/top10_evidence.md) (termasuk catatan celah pooling pada `q13` dan kueri topik jarang `q15`/`q16`).
+
+---
+
+## Etika, Kepatuhan, Privasi, dan Keterbatasan
+
+- **Etika Crawling:** Crawler mematuhi `robots.txt` CNBC Indonesia, membatasi jeda minimal `2.0` detik (`CRAWL_DELAY=2.0`), menyertakan identitas dan email kontak di `User-Agent`, menangani HTTP 429 dengan jeda 60 detik, dan berhenti otomatis setelah 8 error beruntun.
+- **Hak Cipta & Privasi (UU PDP):** Hanya artikel berita publik di kanal `/market/` tanpa data pribadi pengguna yang diproses; isi korpus mentah (`data/corpus.jsonl`) tidak dipublikasikan ke repositori.
+- **Bias dan Keterbatasan:** Korpus berasal dari satu media (`cnbcindonesia.com/market/`) tanpa batas periode tetap; relevance judgement disusun oleh penilai internal dari kandidat hasil pooling top-10 (dokumen di luar pool dianggap tidak relevan pada evaluasi).
+- **Model & Pustaka Utama:** `intfloat/multilingual-e5-small`, `PySastrawi`, `rank-bm25`, `faiss-cpu`, `sentence-transformers`, `torch`, `numpy`, `pandas`, `scipy`, `psutil`, `ipywidgets`, dan `streamlit`.
+
+---
+
+## Transparansi Penggunaan Alat Bantu AI
+
+Seluruh pekerjaan berbantuan AI dicatat secara kronologis di [docs/AI_LOG.md](file:///c:/CODING/ihsg-search/docs/AI_LOG.md).
+
+- **Peran Agen AI (Antigravity):** Menyusun kerangka repo dan notebook, mengimplementasikan modul crawler, praproses, BM25, Dense FAISS, Hybrid RRF, pooling, pembaca CSV/qrels, metrik evaluasi, pengukuran latensi/memori terisolasi, uji signifikansi, aplikasi Streamlit `app.py`, melakukan audit serta perbaikan bug, dan menyusun `README.md`.
+- **Peran Manusia (100% tanpa agen):** Mengisi `CONTACT_EMAIL` dan menjalankan crawling nyata 2.000 artikel, menyusun 25 kueri uji di `data/queries.csv`, menilai relevansi manual seluruh 504 baris di `data/pool_to_label.csv` menjadi `data/qrels.csv`, meninjau bukti top-10 dan mengisi kolom `catatan_penyebab` di `results/error_analysis.csv`, serta melakukan tinjau diff dan commit Git.
+
+---
+
+## Pembagian Tugas
+
+| Nama | NPM | Cakupan Tugas |
+|---|---|---|
+| Moch. Dicky Ferdyansyah | 24081010121 | Inisialisasi repo, konfigurasi, crawler & pengumpulan 2.000 artikel, praproses, BM25, Dense FAISS, Hybrid RRF, pooling, evaluasi efektivitas & efisiensi, uji signifikansi, antarmuka web Streamlit (`app.py`), audit & perbaikan bug, dan finalisasi `README.md`. |
+| Bagas Novardi Abdurrahman | 24081010005 | Penilaian relevansi manual 504 baris (`data/pool_to_label.csv` -> `data/qrels.csv`) dan analisis error manual (`catatan_penyebab` pada `results/error_analysis.csv`). |
+| Moch. Raihan Ardani | 24081010174 | Antarmuka widget `ipywidgets` pada Langkah 1 (`setup/install.py`) dan Langkah 3 (`crawler/ui.py`) serta modularisasi kode notebook ke paket Python terstruktur (`config.py`, `setup/`, `crawler/`, `preprocess/`, `retrieval/`, `evaluation/`). |

@@ -207,3 +207,15 @@ Dokumen ini mencatat setiap tugas yang dikerjakan dengan bantuan agen AI, berkas
   - `app.py` & `ihsg_search.ipynb`: Menghapus unused `import json`, menambahkan peringatan jika korpus kosong di `app.py`, serta memperbarui perintah menjalankan Streamlit di Langkah 11 menjadi `.venv\Scripts\python.exe -m streamlit run app.py`.
 - **Bagian yang perlu diperiksa manusia:**
   - Tinjau diff git dan lakukan commit bila sudah sesuai.
+
+
+---
+
+### [2026-12-11] - Tugas T12: README dan Finalisasi
+- **Tugas:** Menyusun `README.md` untuk reprodusibilitas, dokumentasi parameter/seed, ringkasan hasil evaluasi aktual, etika/privasi/bias, transparansi AI, dan tabel pembagian tugas sesuai riwayat git nyata, serta melakukan verifikasi end-to-end finalisasi.
+- **Berkas yang dibuat / diubah:**
+  - `README.md`: Dokumentasi lengkap proyek, panduan menjalankan notebook dan antarmuka Streamlit, tabel hasil aktual (`results/summary.csv` & `results/significance.csv`), etika, serta transparansi AI.
+  - `docs/AI_LOG.md`: Menambahkan entri catatan pekerjaan T12.
+- **Bagian yang perlu diperiksa manusia:**
+  - Lengkapi NIM atau kontribusi non-git (misal penyusunan dokumen laporan) pada tabel pembagian tugas di `README.md` bila diperlukan.
+  - Periksa `git status` dan lakukan commit final untuk T12.
