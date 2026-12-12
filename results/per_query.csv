@@ -35,9 +35,9 @@ q11,IHSG rekor tertinggi sepanjang masa,Hybrid,0.8632555551147043,0.809512710668
 q12,trading halt bursa,BM25,1.0,0.9215789473684212,1.0,1.0
 q12,trading halt bursa,Dense,1.0,0.9564777327935223,1.0,1.0
 q12,trading halt bursa,Hybrid,1.0,0.9752747252747254,1.0,1.0
-q13,saham penekan IHSG turun paling dalam,BM25,0.0,0.00273224043715847,0.01639344262295082,0.0
-q13,saham penekan IHSG turun paling dalam,Dense,0.0,0.009960718294051627,0.022727272727272728,0.0
-q13,saham penekan IHSG turun paling dalam,Hybrid,0.0,0.001937984496124031,0.011627906976744186,0.0
+q13,saham penekan IHSG turun paling dalam,BM25,0.6707716038203173,0.38156260406260406,1.0,0.6
+q13,saham penekan IHSG turun paling dalam,Dense,0.41967519265075964,0.41673460416938674,1.0,0.7
+q13,saham penekan IHSG turun paling dalam,Hybrid,0.23635037273559034,0.5517345679012345,0.5,0.6
 q14,sentimen global Wall Street pengaruh IHSG,BM25,0.5620090815699427,0.32234105763517523,1.0,0.6
 q14,sentimen global Wall Street pengaruh IHSG,Dense,0.5876482632580442,0.6463913224864414,1.0,1.0
 q14,sentimen global Wall Street pengaruh IHSG,Hybrid,0.7058088752596627,0.7834329312202195,1.0,0.8

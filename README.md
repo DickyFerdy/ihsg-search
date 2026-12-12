@@ -24,7 +24,7 @@ ihsg-search/
 ├── data/
 │   ├── queries.csv           # 25 kueri uji (qid, query)
 │   ├── corpus_urls.txt       # Daftar 2.000 URL korpus untuk mode reproduksi
-│   └── qrels.csv             # Ground truth relevance judgement manual (504 pasangan)
+│   └── qrels.csv             # Ground truth relevance judgement manual (500 pasangan)
 ├── results/
 │   ├── per_query.csv         # Skor nDCG@10, AP, RR, P@10 per kueri dan sistem
 │   ├── summary.csv           # Ringkasan efektivitas dan efisiensi per sistem
@@ -116,9 +116,9 @@ streamlit run app.py
 
 | Sistem | Kueri | nDCG@10 | MAP | MRR | P@10 | Latensi Rata-rata (ms) | Latensi P95 (ms) | Memori RSS (MB) | Ukuran Indeks (MB) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| BM25 | 25 | 0.5738 | 0.5090 | 0.8061 | 0.564 | 2.78 | 3.96 | 36.20 | 1.71 |
-| Dense | 25 | 0.6524 | 0.5630 | 0.8366 | 0.652 | 19.15 | 20.71 | 1225.27 | 2.96 |
-| Hybrid | 25 | 0.7322 | 0.7123 | 0.9085 | 0.672 | 22.13 | 24.93 | 1261.48 | 4.67 |
+| BM25 | 25 | 0.6006 | 0.5242 | 0.8455 | 0.588 | 4.21 | 6.29 | 36.77 | 1.71 |
+| Dense | 25 | 0.6692 | 0.5792 | 0.8757 | 0.680 | 22.53 | 24.86 | 1225.40 | 2.96 |
+| Hybrid | 25 | 0.7417 | 0.7343 | 0.9280 | 0.696 | 28.35 | 32.66 | 1262.17 | 4.67 |
 
 Catatan pengukuran efisiensi: latensi diukur pada kedalaman 100 dengan 1 putaran pemanasan wajib lalu 5 putaran bergilir (median per kueri); memori RSS diukur pada subproses Python bersih (memuat penuh `torch` dan bobot `multilingual-e5-small`).
 
@@ -126,11 +126,11 @@ Catatan pengukuran efisiensi: latensi diukur pada kedalaman 100 dengan 1 putaran
 
 | Pasangan Sistem | Selisih Rata-rata | t-statistik | p-value (t-test) | Wilcoxon W | p-value (Wilcoxon) | Signifikan ($\alpha = 0.05$) |
 |---|---:|---:|---:|---:|---:|---|
-| Hybrid vs BM25 | +0.1585 | 3.1181 | 0.0047 | 34.0 | 0.0016 | Ya (kedua uji) |
-| Hybrid vs Dense | +0.0798 | 1.5221 | 0.1411 | 90.0 | 0.1443 | Tidak |
-| Dense vs BM25 | +0.0787 | 1.5435 | 0.1358 | 55.0 | 0.0620 | Tidak |
+| Hybrid vs BM25 | +0.1411 | 2.5283 | 0.0185 | 56.0 | 0.0072 | Ya (kedua uji) |
+| Hybrid vs Dense | +0.0725 | 1.3571 | 0.1874 | 109.0 | 0.2414 | Tidak |
+| Dense vs BM25 | +0.0686 | 1.3053 | 0.2042 | 70.0 | 0.1138 | Tidak |
 
-Detail pemetaan per kueri serta analisis penyebab manual tersedia pada [results/error_analysis.csv](file:///c:/CODING/ihsg-search/results/error_analysis.csv) dan [results/top10_evidence.md](file:///c:/CODING/ihsg-search/results/top10_evidence.md) (termasuk catatan celah pooling pada `q13` dan kueri topik jarang `q15`/`q16`).
+Detail pemetaan per kueri serta analisis penyebab manual tersedia pada [results/error_analysis.csv](file:///c:/CODING/ihsg-search/results/error_analysis.csv) dan [results/top10_evidence.md](file:///c:/CODING/ihsg-search/results/top10_evidence.md) (termasuk kueri terburuk `q13`/`q08` dan kueri topik jarang `q15`/`q16`).
 
 ---
 
@@ -148,7 +148,7 @@ Detail pemetaan per kueri serta analisis penyebab manual tersedia pada [results/
 Seluruh pekerjaan berbantuan AI dicatat secara kronologis di [docs/AI_LOG.md](file:///c:/CODING/ihsg-search/docs/AI_LOG.md).
 
 - **Peran Agen AI (Antigravity):** Menyusun kerangka repo dan notebook, mengimplementasikan modul crawler, praproses, BM25, Dense FAISS, Hybrid RRF, pooling, pembaca CSV/qrels, metrik evaluasi, pengukuran latensi/memori terisolasi, uji signifikansi, aplikasi Streamlit `app.py`, melakukan audit serta perbaikan bug, dan menyusun `README.md`.
-- **Peran Manusia (100% tanpa agen):** Mengisi `CONTACT_EMAIL` dan menjalankan crawling nyata 2.000 artikel, menyusun 25 kueri uji di `data/queries.csv`, menilai relevansi manual seluruh 504 baris di `data/pool_to_label.csv` menjadi `data/qrels.csv`, meninjau bukti top-10 dan mengisi kolom `catatan_penyebab` di `results/error_analysis.csv`, serta melakukan tinjau diff dan commit Git.
+- **Peran Manusia (100% tanpa agen):** Mengisi `CONTACT_EMAIL` dan menjalankan crawling nyata 2.000 artikel, menyusun 25 kueri uji di `data/queries.csv`, menilai relevansi manual seluruh 500 baris di `data/pool_to_label.csv` menjadi `data/qrels.csv`, meninjau bukti top-10 dan mengisi kolom `catatan_penyebab` di `results/error_analysis.csv`, serta melakukan tinjau diff dan commit Git.
 
 ---
 
@@ -157,5 +157,5 @@ Seluruh pekerjaan berbantuan AI dicatat secara kronologis di [docs/AI_LOG.md](fi
 | Nama | NPM | Cakupan Tugas |
 |---|---|---|
 | Moch. Dicky Ferdyansyah | 24081010121 | Inisialisasi repo, konfigurasi, crawler & pengumpulan 2.000 artikel, praproses, BM25, Dense FAISS, Hybrid RRF, pooling, evaluasi efektivitas & efisiensi, uji signifikansi, antarmuka web Streamlit (`app.py`), audit & perbaikan bug, dan finalisasi `README.md`. |
-| Bagas Novardi Abdurrahman | 24081010005 | Penilaian relevansi manual 504 baris (`data/pool_to_label.csv` -> `data/qrels.csv`) dan analisis error manual (`catatan_penyebab` pada `results/error_analysis.csv`). |
+| Bagas Novardi Abdurrahman | 24081010005 | Penilaian relevansi manual 500 baris (`data/pool_to_label.csv` -> `data/qrels.csv`) dan analisis error manual (`catatan_penyebab` pada `results/error_analysis.csv`). |
 | Moch. Raihan Ardani | 24081010174 | Antarmuka widget `ipywidgets` pada Langkah 1 (`setup/install.py`) dan Langkah 3 (`crawler/ui.py`) serta modularisasi kode notebook ke paket Python terstruktur (`config.py`, `setup/`, `crawler/`, `preprocess/`, `retrieval/`, `evaluation/`). |
