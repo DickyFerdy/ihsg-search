@@ -136,13 +136,22 @@ def audit_qrels(
     else:
         warnings.append("Pencocokan docid dilewati: data/corpus.jsonl belum tersedia.")
 
+    if not corpus_checked:
+        corpus_status = "DILEWATI"
+    elif unknown_docids:
+        corpus_status = "GAGAL"
+    elif corpus_errors:
+        corpus_status = "PERINGATAN"
+    else:
+        corpus_status = "LULUS"
+
     checks = [
         {"name": "File dan kolom", "status": "LULUS" if not any("File " in e or "Kolom " in e for e in errors) else "GAGAL"},
         {"name": "Jumlah query uji", "status": "LULUS" if len(query_qids) >= min_queries else "GAGAL"},
         {"name": "Label relevance", "status": "LULUS" if not invalid_rows else "GAGAL"},
         {"name": "Duplikasi pasangan qid-docid", "status": "LULUS" if not duplicate_pairs else "GAGAL"},
         {"name": "Konsistensi query ID", "status": "LULUS" if not (duplicate_query_ids or missing_qrels_qids or unknown_qrels_qids) else "GAGAL"},
-        {"name": "Docid terhadap corpus", "status": ("LULUS" if not unknown_docids and not corpus_errors else "GAGAL") if corpus_checked else "DILEWATI"},
+        {"name": "Docid terhadap corpus", "status": corpus_status},
     ]
 
     return {

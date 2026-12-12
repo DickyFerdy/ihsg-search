@@ -99,6 +99,12 @@ Pilih `.venv` sebagai kernel notebook, lalu jalankan sel kode berurutan dari **L
 Dari direktori utama proyek, jalankan:
 
 ```powershell
+.venv\Scripts\python.exe -m unittest tests.test_qrels_audit -v
+```
+
+Atau setelah mengaktifkan `.venv`:
+
+```powershell
 python -m unittest tests.test_qrels_audit -v
 ```
 
@@ -167,5 +173,5 @@ Seluruh pekerjaan berbantuan AI dicatat secara kronologis di [docs/AI_LOG.md](do
 | Nama | NPM | Cakupan Tugas |
 |---|---|---|
 | Moch. Dicky Ferdyansyah | 24081010121 | Inisialisasi repo, konfigurasi, crawler & pengumpulan 2.000 artikel, praproses, BM25, Dense FAISS, Hybrid RRF, pooling, evaluasi efektivitas & efisiensi, uji signifikansi, antarmuka web Streamlit (`app.py`), audit & perbaikan bug, dan finalisasi `README.md`. |
-| Bagas Novardi Abdurrahman | 24081010005 | Penilaian relevansi manual 500 baris (`data/pool_to_label.csv` -> `data/qrels.csv`) dan analisis error manual (`catatan_penyebab` pada `results/error_analysis.csv`). |
+| Bagas Novardi Abdurrahman | 24081010005 | Penilaian relevansi manual 500 baris (`data/pool_to_label.csv` -> `data/qrels.csv`), analisis error manual (`catatan_penyebab` pada `results/error_analysis.csv`), audit otomatis kualitas qrels (`evaluation/qrels_audit.py`), unit test (`tests/test_qrels_audit.py`), serta integrasi audit pada Langkah 7 notebook. |
 | Moch. Raihan Ardani | 24081010174 | Antarmuka widget `ipywidgets` pada Langkah 1 (`setup/install.py`) dan Langkah 3 (`crawler/ui.py`) serta modularisasi kode notebook ke paket Python terstruktur (`config.py`, `setup/`, `crawler/`, `preprocess/`, `retrieval/`, `evaluation/`). |

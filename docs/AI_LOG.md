@@ -227,3 +227,16 @@ Dokumen ini mencatat setiap tugas yang dikerjakan dengan bantuan agen AI, berkas
 - **Perubahan:** Menambahkan `evaluation/qrels_audit.py`, tiga unit test pada `tests/test_qrels_audit.py`, integrasi audit pada notebook Langkah 7, serta pembaruan README.
 - **Pemeriksaan:** Kolom wajib, label 0/1/2, pasangan qid-docid duplikat, konsistensi query ID, jumlah kueri uji, dan pencocokan docid terhadap corpus.jsonl bila file tersedia.
 - **Bantuan AI:** ChatGPT membantu menyusun rancangan modul audit, pengujian, dan integrasi notebook. Kode dan hasil harus tetap ditinjau serta diuji oleh anggota kelompok sebelum di-merge.
+
+
+---
+
+### [2026-12-12] - Perapihan Pasca-Merge PR #2 (`evaluation/qrels_audit.py` & Notebook)
+- **Tugas:** Menindaklanjuti 4 catatan review PR #2 setelah di-merge ke `main`.
+- **Berkas yang dibuat / diubah:**
+  - `evaluation/qrels_audit.py`: Menyelaraskan status check `"Docid terhadap corpus"` menjadi `"PERINGATAN"` saat hanya `corpus_errors` yang muncul (tanpa `unknown_docids`) agar konsisten dengan `passed`.
+  - `ihsg_search.ipynb`: Menyederhanakan kembali sel Langkah 1 (menghapus hardcoded path Colab sementara), membungkus `audit_qrels()` di Langkah 7 dengan `if qrels is not None:`, dan membersihkan seluruh output sel notebook.
+  - `README.md`: Menyesuaikan perintah `unittest` agar memakai `.venv\Scripts\python.exe` secara konsisten.
+  - `docs/AI_LOG.md`: Menambahkan catatan perapihan ini.
+- **Bagian yang perlu diperiksa manusia:**
+  - Tinjau `git status` dan lakukan commit bila sudah sesuai.
