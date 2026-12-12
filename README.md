@@ -43,7 +43,7 @@ Berkas yang **tidak di-commit** (diabaikan melalui `.gitignore` karena hak cipta
 
 ## Konfigurasi, Parameter, dan Seed Tetap
 
-Seluruh konstanta dikelola terpusat di [config.py](file:///c:/CODING/ihsg-search/config.py):
+Seluruh konstanta dikelola terpusat di [config.py](config.py):
 
 | Parameter | Nilai | Keterangan |
 |---|---|---|
@@ -130,7 +130,7 @@ Catatan pengukuran efisiensi: latensi diukur pada kedalaman 100 dengan 1 putaran
 | Hybrid vs Dense | +0.0725 | 1.3571 | 0.1874 | 109.0 | 0.2414 | Tidak |
 | Dense vs BM25 | +0.0686 | 1.3053 | 0.2042 | 70.0 | 0.1138 | Tidak |
 
-Detail pemetaan per kueri serta analisis penyebab manual tersedia pada [results/error_analysis.csv](file:///c:/CODING/ihsg-search/results/error_analysis.csv) dan [results/top10_evidence.md](file:///c:/CODING/ihsg-search/results/top10_evidence.md) (termasuk kueri terburuk `q13`/`q08` dan kueri topik jarang `q15`/`q16`).
+Detail pemetaan per kueri serta analisis penyebab manual tersedia pada [results/error_analysis.csv](results/error_analysis.csv) dan [results/top10_evidence.md](results/top10_evidence.md) (termasuk kueri terburuk `q13`/`q08` dan kueri topik jarang `q15`/`q16`).
 
 ---
 
@@ -145,7 +145,7 @@ Detail pemetaan per kueri serta analisis penyebab manual tersedia pada [results/
 
 ## Transparansi Penggunaan Alat Bantu AI
 
-Seluruh pekerjaan berbantuan AI dicatat secara kronologis di [docs/AI_LOG.md](file:///c:/CODING/ihsg-search/docs/AI_LOG.md).
+Seluruh pekerjaan berbantuan AI dicatat secara kronologis di [docs/AI_LOG.md](docs/AI_LOG.md).
 
 - **Peran Agen AI (Antigravity):** Menyusun kerangka repo dan notebook, mengimplementasikan modul crawler, praproses, BM25, Dense FAISS, Hybrid RRF, pooling, pembaca CSV/qrels, metrik evaluasi, pengukuran latensi/memori terisolasi, uji signifikansi, aplikasi Streamlit `app.py`, melakukan audit serta perbaikan bug, dan menyusun `README.md`.
 - **Peran Manusia (100% tanpa agen):** Mengisi `CONTACT_EMAIL` dan menjalankan crawling nyata 2.000 artikel, menyusun 25 kueri uji di `data/queries.csv`, menilai relevansi manual seluruh 500 baris di `data/pool_to_label.csv` menjadi `data/qrels.csv`, meninjau bukti top-10 dan mengisi kolom `catatan_penyebab` di `results/error_analysis.csv`, serta melakukan tinjau diff dan commit Git.
