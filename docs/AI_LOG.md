@@ -240,3 +240,15 @@ Dokumen ini mencatat setiap tugas yang dikerjakan dengan bantuan agen AI, berkas
   - `docs/AI_LOG.md`: Menambahkan catatan perapihan ini.
 - **Bagian yang perlu diperiksa manusia:**
   - Tinjau `git status` dan lakukan commit bila sudah sesuai.
+
+
+---
+
+### [2026-12-12] - Statistik Panjang Teks Korpus (`retrieval/bm25.py` & Langkah 4)
+- **Tugas:** Menambahkan fungsi `summarize_corpus_stats()` untuk menghitung rata-rata, median, minimum, dan maksimum jumlah kata pada korpus dan menampilkannya pada Langkah 4 notebook.
+- **Berkas yang dibuat / diubah:**
+  - `retrieval/bm25.py`: Menambahkan `summarize_corpus_stats(corpus)` untuk teks isi dan teks terindeks (`judul + ". " + isi`).
+  - `ihsg_search.ipynb`: Memanggil `summarize_corpus_stats(corpus)` pada sel pemuatan korpus Langkah 4 dan membersihkan output sel.
+  - `docs/AI_LOG.md`: Menambahkan catatan pembaruan ini.
+- **Bagian yang perlu diperiksa manusia:**
+  - Tinjau `git status` dan lakukan commit bila sudah sesuai.

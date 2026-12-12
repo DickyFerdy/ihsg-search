@@ -6,6 +6,7 @@ dengan antarmuka pencarian terstandarisasi search(query, k).
 
 import json
 import pickle
+import statistics
 from pathlib import Path
 
 from rank_bm25 import BM25Okapi
@@ -30,6 +31,46 @@ def load_corpus(corpus_path=None) -> list[dict]:
                 docs.append(json.loads(line))
     print(f"Berhasil memuat {len(docs)} dokumen dari {corpus_path}.")
     return docs
+
+
+def summarize_corpus_stats(corpus: list[dict]) -> dict:
+    """Menghitung dan mencetak statistik panjang teks korpus dalam satuan jumlah kata."""
+    if not corpus:
+        print("Korpus kosong. Statistik panjang teks tidak tersedia.")
+        return {}
+
+    text_counts = [len(doc.get("text", "").split()) for doc in corpus]
+    indexed_counts = [
+        len((doc.get("title", "") + ". " + doc.get("text", "")).split())
+        for doc in corpus
+    ]
+
+    def _stats(counts: list[int]) -> dict:
+        return {
+            "mean": float(statistics.mean(counts)),
+            "median": float(statistics.median(counts)),
+            "min": int(min(counts)),
+            "max": int(max(counts)),
+        }
+
+    stats = {
+        "n_docs": len(corpus),
+        "text_words": _stats(text_counts),
+        "indexed_words": _stats(indexed_counts),
+    }
+
+    t = stats["text_words"]
+    idx = stats["indexed_words"]
+    print(f"Statistik panjang teks ({stats['n_docs']} dokumen):")
+    print(
+        f"- Isi artikel (text)     : rata-rata {t['mean']:.2f} kata, "
+        f"median {t['median']:.1f}, min {t['min']}, maks {t['max']}"
+    )
+    print(
+        f"- Terindeks (judul+isi)  : rata-rata {idx['mean']:.2f} kata, "
+        f"median {idx['median']:.1f}, min {idx['min']}, maks {idx['max']}"
+    )
+    return stats
 
 
 class BM25Retriever:
