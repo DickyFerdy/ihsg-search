@@ -20,7 +20,7 @@ ihsg-search/
 ├── crawler/                  # Pengambilan korpus (robots.txt, extractor, BFS, UI widget)
 ├── preprocess/               # Praproses teks bahasa Indonesia (normalisasi, stopword, stemmer)
 ├── retrieval/                # Retriever BM25 Okapi, Dense FAISS, Hybrid RRF, fungsi cari()
-├── evaluation/               # Pooling, pembaca qrels, metrik efektivitas, efisiensi, signifikansi
+├── evaluation/               # Pooling, pembaca/audit qrels, metrik efektivitas, efisiensi, signifikansi
 ├── data/
 │   ├── queries.csv           # 25 kueri uji (qid, query)
 │   ├── corpus_urls.txt       # Daftar 2.000 URL korpus untuk mode reproduksi
@@ -90,11 +90,21 @@ Pilih `.venv` sebagai kernel notebook, lalu jalankan sel kode berurutan dari **L
 - Langkah 3: Pengambilan korpus (`data/corpus.jsonl`).
 - Langkah 4: Praproses dan pembangunan indeks `indexes/bm25_tokens.pkl` dan `indexes/faiss.index` + `indexes/dense_ids.json`.
 - Langkah 5: Pemuatan sistem, pengukuran memori RSS, dan fungsi pencarian `cari(query, metode, k)`.
-- Langkah 6–7: Pooling (`data/pool_to_label.csv`) dan pembacaan label relevansi manual (`data/qrels.csv`).
+- Langkah 6–7: Pooling (`data/pool_to_label.csv`), pembacaan label relevansi manual (`data/qrels.csv`), dan audit otomatis kualitas qrels (label, duplikasi, cakupan qid, serta kecocokan docid bila korpus tersedia).
 - Langkah 8–10: Evaluasi efektivitas, efisiensi, uji signifikansi, dan pemetaan analisis error.
 - Langkah 11: Demonstrasi pencarian `cari()`.
 
-### 4. Menjalankan Antarmuka Web Streamlit (`app.py`)
+### 4. Menjalankan Pengujian Audit Qrels
+
+Dari direktori utama proyek, jalankan:
+
+```powershell
+python -m unittest tests.test_qrels_audit -v
+```
+
+Pengujian ini mencakup qrels valid, label/ID/duplikasi bermasalah, dan docid yang tidak ditemukan dalam korpus.
+
+### 5. Menjalankan Antarmuka Web Streamlit (`app.py`)
 Pastikan `data/corpus.jsonl` dan indeks di `indexes/` sudah tersedia (hasil Langkah 3–4), lalu jalankan dari terminal pada direktori root proyek:
 
 ```powershell
