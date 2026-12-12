@@ -111,6 +111,15 @@ class BM25Retriever:
         return [(self.doc_ids[i], float(scores[i])) for i in top_indices]
 
 
+def _print_bm25_vocab_summary(retriever: BM25Retriever) -> None:
+    """Mencetak ukuran kosakata unik dan total token dari indeks BM25."""
+    if retriever.bm25 is None:
+        return
+    vocab_size = len(retriever.bm25.idf)
+    total_tokens = sum(len(doc_tokens) for doc_tokens in retriever.corpus_tokens)
+    print(f"Kosakata unik BM25: {vocab_size:,} token (total {total_tokens:,} token).")
+
+
 def build_or_load_bm25_index(corpus: list[dict], index_path=None) -> BM25Retriever:
     """Membangun indeks BM25 jika belum ada atau memuat dari berkas token pickle secara idempoten."""
     index_path = Path(index_path or config.PATH_BM25_TOKENS)
@@ -127,7 +136,9 @@ def build_or_load_bm25_index(corpus: list[dict], index_path=None) -> BM25Retriev
                 saved_data = pickle.load(f)
             if saved_data.get("ids") == corpus_ids:
                 print(f"Memuat indeks BM25 yang sudah ada dari {index_path} ({len(corpus_ids)} dokumen).")
-                return BM25Retriever(saved_data["ids"], saved_data["tokens"])
+                retriever = BM25Retriever(saved_data["ids"], saved_data["tokens"])
+                _print_bm25_vocab_summary(retriever)
+                return retriever
             else:
                 print("Daftar dokumen korpus berubah. Membangun ulang indeks BM25...")
         except Exception as e:
@@ -142,4 +153,6 @@ def build_or_load_bm25_index(corpus: list[dict], index_path=None) -> BM25Retriev
         pickle.dump({"ids": corpus_ids, "tokens": corpus_tokens}, f)
 
     print(f"Indeks BM25 berhasil disimpan ke {index_path}.")
-    return BM25Retriever(corpus_ids, corpus_tokens)
+    retriever = BM25Retriever(corpus_ids, corpus_tokens)
+    _print_bm25_vocab_summary(retriever)
+    return retriever

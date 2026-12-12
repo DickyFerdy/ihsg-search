@@ -252,3 +252,15 @@ Dokumen ini mencatat setiap tugas yang dikerjakan dengan bantuan agen AI, berkas
   - `docs/AI_LOG.md`: Menambahkan catatan pembaruan ini.
 - **Bagian yang perlu diperiksa manusia:**
   - Tinjau `git status` dan lakukan commit bila sudah sesuai.
+
+
+---
+
+### [2026-12-12] - Kosakata Unik BM25 dan Contoh Praproses (`retrieval/bm25.py` & Langkah 4)
+- **Tugas:** Menambahkan tampilan ukuran kosakata unik dan total token indeks BM25 serta contoh artikel sebelum dan sesudah `preprocess()` pada Langkah 4 notebook utama agar angka dan contoh laporan dapat direproduksi langsung.
+- **Berkas yang dibuat / diubah:**
+  - `retrieval/bm25.py`: Menambahkan `_print_bm25_vocab_summary()` dan memanggilnya pada `build_or_load_bm25_index()` baik saat memuat indeks maupun saat membangun indeks baru.
+  - `ihsg_search.ipynb`: Merapikan sel awal Langkah 4 untuk memuat korpus, menampilkan `summarize_corpus_stats(corpus)`, menampilkan contoh artikel pertama (`corpus[0]`) sebelum dan sesudah `preprocess()`, lalu membangun/memuat indeks BM25, serta menjaga seluruh output sel tetap kosong.
+  - `docs/AI_LOG.md`: Menambahkan catatan pembaruan ini.
+- **Bagian yang perlu diperiksa manusia:**
+  - Tinjau `git status` dan lakukan commit bila sudah sesuai.
