@@ -219,3 +219,11 @@ Dokumen ini mencatat setiap tugas yang dikerjakan dengan bantuan agen AI, berkas
 - **Bagian yang perlu diperiksa manusia:**
   - Lengkapi NIM atau kontribusi non-git (misal penyusunan dokumen laporan) pada tabel pembagian tugas di `README.md` bila diperlukan.
   - Periksa `git status` dan lakukan commit final untuk T12.
+
+---
+
+### [2026-12-12] - Audit Otomatis Kualitas Qrels (Langkah 7)
+- **Tujuan:** Memeriksa kualitas relevance judgement sebelum evaluasi retrieval.
+- **Perubahan:** Menambahkan `evaluation/qrels_audit.py`, tiga unit test pada `tests/test_qrels_audit.py`, integrasi audit pada notebook Langkah 7, serta pembaruan README.
+- **Pemeriksaan:** Kolom wajib, label 0/1/2, pasangan qid-docid duplikat, konsistensi query ID, jumlah kueri uji, dan pencocokan docid terhadap corpus.jsonl bila file tersedia.
+- **Bantuan AI:** ChatGPT membantu menyusun rancangan modul audit, pengujian, dan integrasi notebook. Kode dan hasil harus tetap ditinjau serta diuji oleh anggota kelompok sebelum di-merge.
