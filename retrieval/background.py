@@ -8,7 +8,9 @@ lengkap dengan kontrol hentikan crawler dan pembaruan parameter runtime.
 from __future__ import annotations
 
 import copy
+import re
 import threading
+import traceback
 
 import config
 from crawler.crawler import _count_existing_corpus, run_crawler
@@ -33,17 +35,21 @@ class BackgroundPipelineManager:
 
         self.bm25_state: str = "idle"  # idle | building | ready | empty | error
         self.bm25_error: str = ""
+        self.bm25_trace: str = ""
         self.bm25_retriever = None
 
         self.dense_state: str = "idle"  # idle | building | ready | empty | error
         self.dense_status: str = ""
+        self.dense_progress: float = 0.0
         self.dense_error: str = ""
+        self.dense_trace: str = ""
         self.dense_retriever = None
         self.hybrid_retriever = None
 
         self.crawler_state: str = "idle"  # idle | running | stopping | done | error
         self.crawler_status: str = "Siap dijalankan dari Web UI."
         self.crawler_detail: str = ""
+        self.crawler_error: str = ""
         self.crawler_saved: int = self.corpus_count
         self.crawler_target: int = int(config.TARGET_DOCS)
 
@@ -69,9 +75,12 @@ class BackgroundPipelineManager:
             with self._lock:
                 self.bm25_state = "building"
                 self.bm25_error = ""
+                self.bm25_trace = ""
                 self.dense_state = "building"
-                self.dense_status = "Menunggu korpus dan indeks BM25..."
+                self.dense_status = "Memuat korpus dan menyiapkan indeks BM25..."
+                self.dense_progress = 0.1
                 self.dense_error = ""
+                self.dense_trace = ""
 
             corpus = load_corpus()
             corpus_lookup = {doc["id"]: doc for doc in corpus}
@@ -90,6 +99,7 @@ class BackgroundPipelineManager:
                 with self._lock:
                     self.bm25_state = "empty"
                     self.dense_state = "empty"
+                    self.dense_progress = 0.0
                     self.dense_status = "Korpus kosong. Jalankan crawler terlebih dahulu."
                 return
 
@@ -99,22 +109,27 @@ class BackgroundPipelineManager:
                 with self._lock:
                     self.bm25_retriever = bm25_ret
                     self.bm25_state = "ready"
+                    self.dense_progress = 0.25
             except Exception as exc:
                 with self._lock:
                     self.bm25_state = "error"
                     self.bm25_error = str(exc)
+                    self.bm25_trace = traceback.format_exc()
                     self.dense_state = "error"
                     self.dense_error = f"Gagal sebelum Dense: {exc}"
+                    self.dense_trace = self.bm25_trace
                 return
 
             # Tahap 2: Dense FAISS + model embedding
             try:
                 with self._lock:
-                    self.dense_status = f"Memuat/membangun indeks FAISS ({config.EMBED_MODEL})..."
+                    self.dense_status = f"Membangun/memuat indeks FAISS untuk {len(corpus)} artikel ({config.EMBED_MODEL})..."
+                    self.dense_progress = 0.5
                 dense_ret = build_or_load_dense_index(corpus)
                 if dense_ret.index is not None:
                     with self._lock:
-                        self.dense_status = "Memuat bobot model SentenceTransformer..."
+                        self.dense_status = "Memuat bobot model SentenceTransformer ke memori..."
+                        self.dense_progress = 0.85
                     _ = dense_ret.model
                 hybrid_ret = HybridRetriever(
                     bm25_ret,
@@ -126,18 +141,22 @@ class BackgroundPipelineManager:
                     self.dense_retriever = dense_ret
                     self.hybrid_retriever = hybrid_ret
                     self.dense_state = "ready"
+                    self.dense_progress = 1.0
                     self.dense_status = f"Siap ({len(corpus)} vektor)."
             except Exception as exc:
                 with self._lock:
                     self.dense_state = "error"
                     self.dense_error = str(exc)
+                    self.dense_trace = traceback.format_exc()
                     self.dense_status = f"Error: {exc}"
         except Exception as exc:
             with self._lock:
                 self.bm25_state = "error"
                 self.bm25_error = str(exc)
+                self.bm25_trace = traceback.format_exc()
                 self.dense_state = "error"
                 self.dense_error = str(exc)
+                self.dense_trace = self.bm25_trace
 
     def apply_search_settings(
         self,
@@ -213,13 +232,20 @@ class BackgroundPipelineManager:
         if not url_clean.startswith(("http://", "https://")):
             return False, "URL harus diawali http:// atau https://."
 
+        pattern_clean = (url_pattern or "").strip()
+        if pattern_clean:
+            try:
+                re.compile(pattern_clean)
+            except re.error as exc:
+                return False, f"Pola regex URL tidak valid: {exc}"
+
         is_sitemap = url_clean.lower().endswith(".xml") or "sitemap" in url_clean.lower()
         new_src = {
             "name": name_clean,
             "enabled": True,
             "sitemap_urls": [url_clean] if is_sitemap else [],
             "seed_urls": [] if is_sitemap else [url_clean],
-            "url_pattern": (url_pattern or "").strip(),
+            "url_pattern": pattern_clean,
         }
         with self._lock:
             self.sources.append(new_src)
@@ -353,15 +379,19 @@ class BackgroundPipelineManager:
                 "url_to_snippet": self.url_to_snippet,
                 "bm25_state": self.bm25_state,
                 "bm25_error": self.bm25_error,
+                "bm25_trace": self.bm25_trace,
                 "bm25": self.bm25_retriever,
                 "dense_state": self.dense_state,
                 "dense_status": self.dense_status,
+                "dense_progress": self.dense_progress,
                 "dense_error": self.dense_error,
+                "dense_trace": self.dense_trace,
                 "dense": self.dense_retriever,
                 "hybrid": self.hybrid_retriever,
                 "crawler_state": self.crawler_state,
                 "crawler_status": self.crawler_status,
                 "crawler_detail": self.crawler_detail,
+                "crawler_error": self.crawler_error,
                 "crawler_saved": self.crawler_saved,
                 "crawler_target": self.crawler_target,
                 "sources": copy.deepcopy(self.sources),

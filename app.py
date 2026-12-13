@@ -66,12 +66,45 @@ def get_pipeline_manager() -> BackgroundPipelineManager:
 
 
 @st.cache_data(max_entries=4)
-def load_eval_table(path_str: str) -> pd.DataFrame | None:
-    """Membaca tabel evaluasi CSV bila berkas tersedia."""
+def load_eval_table(path_str: str) -> tuple[pd.DataFrame | None, str | None]:
+    """Membaca tabel evaluasi CSV secara aman, mengembalikan (DataFrame, pesan_error)."""
     path = Path(path_str)
     if not path.exists():
-        return None
-    return pd.read_csv(path)
+        return None, None
+    try:
+        return pd.read_csv(path), None
+    except (pd.errors.EmptyDataError, pd.errors.ParserError, OSError, ValueError) as exc:
+        return None, f"Gagal membaca {path.name}: {exc}"
+
+
+def render_loading_state(title: str, detail: str = "", progress: float | None = None) -> None:
+    """Menampilkan indikator loading yang rapi dan konsisten selama proses background berjalan."""
+    with st.container(border=True):
+        st.info(f"**{title}**", icon=":material/hourglass_top:")
+        if progress is not None:
+            st.progress(min(max(float(progress), 0.0), 1.0))
+        if detail:
+            st.caption(detail)
+        st.caption("Tampilan akan diperbarui otomatis setelah selesai.")
+
+
+def render_error_state(
+    title: str,
+    error_msg: str,
+    trace: str = "",
+    retry_label: str | None = None,
+    on_retry=None,
+    key: str = "err_retry",
+) -> None:
+    """Menampilkan pesan error yang rapi beserta detail teknis opsional dan tombol coba lagi."""
+    st.error(f"**{title}:** {error_msg}", icon=":material/error:")
+    if trace:
+        with st.expander("Detail teknis", expanded=False):
+            st.code(trace)
+    if retry_label and on_retry is not None:
+        if st.button(retry_label, key=key, icon=":material/refresh:"):
+            on_retry()
+            st.rerun()
 
 
 def format_tanggal(raw_date: str) -> str:
@@ -519,111 +552,184 @@ with search_tab:
                 with c_bm25:
                     st.subheader("BM25 Okapi")
                     if snap["bm25_state"] == "ready":
-                        df_b, ms_b = run_single_search(snap, active_query, "BM25 Okapi", active_k)
-                        st.caption(f"{len(df_b)} hasil | {ms_b:.1f} ms")
-                        if df_b.empty:
-                            st.info("Tidak ada kecocokan leksikal.")
-                        else:
-                            _render_result_cards(df_b, hl_words, compact=True)
+                        try:
+                            with st.spinner("Mencari di BM25..."):
+                                df_b, ms_b = run_single_search(snap, active_query, "BM25 Okapi", active_k)
+                            st.caption(f"{len(df_b)} hasil | {ms_b:.1f} ms")
+                            if df_b.empty:
+                                st.info("Tidak ada kecocokan leksikal.")
+                            else:
+                                _render_result_cards(df_b, hl_words, compact=True)
+                        except Exception as exc:
+                            render_error_state("Pencarian BM25 gagal", str(exc), key="retry_bm25_search")
+                    elif snap["bm25_state"] == "error":
+                        render_error_state(
+                            "Indeks BM25 gagal dibangun",
+                            snap["bm25_error"],
+                            trace=snap.get("bm25_trace", ""),
+                            retry_label="Coba Bangun Ulang Indeks",
+                            on_retry=lambda: manager.ensure_indexing_started(force_rebuild=True),
+                            key="retry_bm25_3col",
+                        )
                     else:
-                        st.info("Indeks BM25 sedang disiapkan...")
+                        render_loading_state("Menyiapkan indeks BM25...", progress=0.2)
 
                 with c_dense:
                     st.subheader("Dense FAISS")
                     if snap["dense_state"] == "ready":
-                        df_d, ms_d = run_single_search(snap, active_query, "Dense FAISS", active_k)
-                        st.caption(f"{len(df_d)} hasil | {ms_d:.1f} ms")
-                        if df_d.empty:
-                            st.info("Tidak ada hasil.")
-                        else:
-                            _render_result_cards(df_d, hl_words, compact=True)
+                        try:
+                            with st.spinner("Mencari di Dense FAISS..."):
+                                df_d, ms_d = run_single_search(snap, active_query, "Dense FAISS", active_k)
+                            st.caption(f"{len(df_d)} hasil | {ms_d:.1f} ms")
+                            if df_d.empty:
+                                st.info("Tidak ada hasil.")
+                            else:
+                                _render_result_cards(df_d, hl_words, compact=True)
+                        except Exception as exc:
+                            render_error_state("Pencarian Dense gagal", str(exc), key="retry_dense_search")
                     elif snap["dense_state"] == "error":
-                        st.error(f"Dense error: {snap['dense_error']}")
+                        render_error_state(
+                            "Indeks Dense gagal dibangun",
+                            snap["dense_error"],
+                            trace=snap.get("dense_trace", ""),
+                            retry_label="Coba Bangun Ulang Indeks",
+                            on_retry=lambda: manager.ensure_indexing_started(force_rebuild=True),
+                            key="retry_dense_3col",
+                        )
                     else:
-                        st.info("Dense FAISS sedang dibangun di background. Klik 'Segarkan status' di sidebar setelah selesai.")
+                        render_loading_state(
+                            "Membangun indeks Dense FAISS...",
+                            detail=snap.get("dense_status", ""),
+                            progress=snap.get("dense_progress", 0.4),
+                        )
 
                 with c_hybrid:
                     st.subheader("Hybrid RRF")
                     if snap["dense_state"] == "ready":
-                        df_h, ms_h = run_single_search(snap, active_query, "Hybrid RRF", active_k)
-                        rrf_map = _get_rrf_rank_breakdown(snap, active_query)
-                        st.caption(f"{len(df_h)} hasil | {ms_h:.1f} ms")
-                        if df_h.empty:
-                            st.info("Tidak ada hasil.")
-                        else:
-                            _render_result_cards(df_h, hl_words, url_to_docid=url_to_docid, rrf_breakdown=rrf_map, compact=True)
+                        try:
+                            with st.spinner("Menggabungkan peringkat RRF..."):
+                                df_h, ms_h = run_single_search(snap, active_query, "Hybrid RRF", active_k)
+                                rrf_map = _get_rrf_rank_breakdown(snap, active_query)
+                            st.caption(f"{len(df_h)} hasil | {ms_h:.1f} ms")
+                            if df_h.empty:
+                                st.info("Tidak ada hasil.")
+                            else:
+                                _render_result_cards(df_h, hl_words, url_to_docid=url_to_docid, rrf_breakdown=rrf_map, compact=True)
+                        except Exception as exc:
+                            render_error_state("Pencarian Hybrid gagal", str(exc), key="retry_hybrid_search")
                     elif snap["dense_state"] == "error":
-                        st.error(f"Hybrid error: {snap['dense_error']}")
+                        render_error_state(
+                            "Hybrid RRF tidak tersedia",
+                            snap["dense_error"],
+                            trace=snap.get("dense_trace", ""),
+                            retry_label="Coba Bangun Ulang Indeks",
+                            on_retry=lambda: manager.ensure_indexing_started(force_rebuild=True),
+                            key="retry_hybrid_3col",
+                        )
                     else:
-                        st.info("Menunggu Dense FAISS selesai dibangun di background...")
+                        render_loading_state(
+                            "Menunggu Dense FAISS untuk Hybrid RRF...",
+                            detail=snap.get("dense_status", ""),
+                            progress=snap.get("dense_progress", 0.4),
+                        )
             else:
                 need_dense = active_method in ("Dense FAISS", "Hybrid RRF")
-                if active_method == "BM25 Okapi" and snap["bm25_state"] != "ready":
-                    st.info("Indeks BM25 sedang dibangun di background. Klik 'Segarkan status' di sidebar sebentar lagi.")
+                if active_method == "BM25 Okapi" and snap["bm25_state"] == "error":
+                    render_error_state(
+                        "Indeks BM25 gagal dibangun",
+                        snap["bm25_error"],
+                        trace=snap.get("bm25_trace", ""),
+                        retry_label="Coba Bangun Ulang Indeks",
+                        on_retry=lambda: manager.ensure_indexing_started(force_rebuild=True),
+                        key="retry_bm25_single",
+                    )
+                elif active_method == "BM25 Okapi" and snap["bm25_state"] != "ready":
+                    render_loading_state("Sedang menyiapkan indeks BM25...", progress=0.2)
+                elif need_dense and snap["dense_state"] == "error":
+                    render_error_state(
+                        f"{active_method} gagal dimuat",
+                        snap["dense_error"],
+                        trace=snap.get("dense_trace", ""),
+                        retry_label="Coba Bangun Ulang Indeks",
+                        on_retry=lambda: manager.ensure_indexing_started(force_rebuild=True),
+                        key="retry_dense_single",
+                    )
                 elif need_dense and snap["dense_state"] != "ready":
-                    st.warning(
-                        f"**{active_method}** masih menunggu model/indeks Dense selesai dibangun di background "
-                        f"({snap['dense_status'] or 'memproses...'}). "
-                        "Sementara menunggu, Anda dapat langsung mencoba **BM25 Okapi**.",
-                        icon=":material/hourglass_top:",
+                    render_loading_state(
+                        f"{active_method} sedang dibangun di background...",
+                        detail=(snap.get("dense_status") or "Memproses embedding...") + " Sementara menunggu, Anda dapat langsung mencoba metode BM25 Okapi.",
+                        progress=snap.get("dense_progress", 0.4),
                     )
                 else:
-                    results_df, elapsed_ms = run_single_search(snap, active_query, active_method, active_k)
-                    m1, m2, m3 = st.columns(3)
-                    m1.metric("Metode", active_method, border=True)
-                    m2.metric("Hasil ditemukan", f"{len(results_df)} artikel", border=True)
-                    m3.metric("Waktu pencarian", f"{elapsed_ms:.1f} ms", border=True)
+                    try:
+                        with st.spinner(f"Mencari dengan {active_method}..."):
+                            results_df, elapsed_ms = run_single_search(snap, active_query, active_method, active_k)
+                    except Exception as exc:
+                        render_error_state(f"Pencarian {active_method} gagal", str(exc), key="retry_single_search")
+                        results_df = None
+                        elapsed_ms = 0.0
 
-                    if results_df.empty:
-                        st.warning(
-                            "Tidak ada artikel yang cocok dengan kata kunci tersebut.",
-                            icon=":material/search_off:",
-                        )
-                    else:
-                        view_mode = (
-                            st.segmented_control(
-                                "Mode tampilan",
-                                ["Kartu", "Tabel"],
-                                default="Kartu",
-                                key="view_mode",
-                            )
-                            or "Kartu"
-                        )
-                        if view_mode == "Kartu":
-                            rrf_map = _get_rrf_rank_breakdown(snap, active_query) if active_method == "Hybrid RRF" else None
-                            _render_result_cards(
-                                results_df,
-                                hl_words,
-                                url_to_docid=url_to_docid,
-                                rrf_breakdown=rrf_map,
-                                compact=False,
+                    if results_df is not None:
+                        m1, m2, m3 = st.columns(3)
+                        m1.metric("Metode", active_method, border=True)
+                        m2.metric("Hasil ditemukan", f"{len(results_df)} artikel", border=True)
+                        m3.metric("Waktu pencarian", f"{elapsed_ms:.1f} ms", border=True)
+
+                        if results_df.empty:
+                            st.warning(
+                                "Tidak ada artikel yang cocok dengan kata kunci tersebut.",
+                                icon=":material/search_off:",
                             )
                         else:
-                            display_df = results_df.copy()
-                            display_df["tanggal"] = display_df["tanggal"].map(lambda d: format_tanggal(str(d)))
-                            st.dataframe(
-                                display_df,
-                                hide_index=True,
-                                column_config={
-                                    "rank": st.column_config.NumberColumn("Peringkat", format="%d"),
-                                    "skor": st.column_config.NumberColumn("Skor", format="%.6f"),
-                                    "tanggal": st.column_config.TextColumn("Tanggal"),
-                                    "judul": st.column_config.TextColumn("Judul berita"),
-                                    "cuplikan": st.column_config.TextColumn("Cuplikan"),
-                                    "url": st.column_config.LinkColumn("Sumber", display_text="Buka artikel"),
-                                },
+                            view_mode = (
+                                st.segmented_control(
+                                    "Mode tampilan",
+                                    ["Kartu", "Tabel"],
+                                    default="Kartu",
+                                    key="view_mode",
+                                )
+                                or "Kartu"
                             )
+                            if view_mode == "Kartu":
+                                rrf_map = _get_rrf_rank_breakdown(snap, active_query) if active_method == "Hybrid RRF" else None
+                                _render_result_cards(
+                                    results_df,
+                                    hl_words,
+                                    url_to_docid=url_to_docid,
+                                    rrf_breakdown=rrf_map,
+                                    compact=False,
+                                )
+                            else:
+                                display_df = results_df.copy()
+                                display_df["tanggal"] = display_df["tanggal"].map(lambda d: format_tanggal(str(d)))
+                                st.dataframe(
+                                    display_df,
+                                    hide_index=True,
+                                    column_config={
+                                        "rank": st.column_config.NumberColumn("Peringkat", format="%d"),
+                                        "skor": st.column_config.NumberColumn("Skor", format="%.6f"),
+                                        "tanggal": st.column_config.TextColumn("Tanggal"),
+                                        "judul": st.column_config.TextColumn("Judul berita"),
+                                        "cuplikan": st.column_config.TextColumn("Cuplikan"),
+                                        "url": st.column_config.LinkColumn("Sumber", display_text="Buka artikel"),
+                                    },
+                                )
 
 with eval_tab:
-    summary_df = load_eval_table(str(config.PATH_SUMMARY))
-    sig_df = load_eval_table(str(config.PATH_SIGNIFICANCE))
-    err_df = load_eval_table(str(config.PATH_ERROR_ANALYSIS))
+    summary_df, summary_err = load_eval_table(str(config.PATH_SUMMARY))
+    sig_df, sig_err = load_eval_table(str(config.PATH_SIGNIFICANCE))
+    err_df, err_file_err = load_eval_table(str(config.PATH_ERROR_ANALYSIS))
+
+    for err_msg in (summary_err, sig_err, err_file_err):
+        if err_msg:
+            render_error_state("Gagal memuat berkas evaluasi", err_msg, key=f"eval_err_{hash(err_msg)}")
 
     if summary_df is None:
-        st.info(
-            "Hasil evaluasi belum tersedia. Jalankan Langkah 8 sampai 10 pada notebook terlebih dahulu.",
-            icon=":material/info:",
-        )
+        if not summary_err:
+            st.info(
+                "Hasil evaluasi belum tersedia. Jalankan Langkah 8 sampai 10 pada notebook terlebih dahulu.",
+                icon=":material/info:",
+            )
     else:
         st.subheader("Ringkasan efektivitas dan efisiensi")
         st.dataframe(summary_df, hide_index=True)

@@ -55,6 +55,10 @@ class TestMultiSourceAndBackground(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(len(mgr.sources), 2)
 
+        ok_bad_regex, msg_bad = mgr.add_source("Bad", "https://example.com", "[unclosed")
+        self.assertFalse(ok_bad_regex)
+        self.assertIn("regex", msg_bad.lower())
+
         msg = mgr.apply_search_settings(
             bm25_k1=1.8,
             bm25_b=0.7,

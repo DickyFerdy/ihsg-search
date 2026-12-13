@@ -306,3 +306,16 @@ Dokumen ini mencatat setiap tugas yang dikerjakan dengan bantuan agen AI, berkas
   - `docs/AI_LOG.md`: Menambahkan entri catatan perbaikan ini.
 - **Bagian yang perlu diperiksa manusia:**
   - Jalankan `python run_demo.py`, coba ubah parameter crawler di tab **Pengaturan** lalu cek panel sidebar, dan pantau progress crawler berjalan otomatis setiap 1.5 detik.
+
+
+---
+
+### [2026-12-13] - Loading Handler & Error Handler Terpusat
+- **Tugas:** Menambahkan komponen loading handler dan error handler terpusat agar proses background (seperti rebuild Dense FAISS setelah stop crawler) dan potensi kegagalan pencarian/indeks/CSV tertangani dengan rapi.
+- **Berkas yang dibuat / diubah:**
+  - `retrieval/background.py`: Menambahkan pelacakan progres (`dense_progress`), `traceback` (`bm25_trace`, `dense_trace`), serta validasi pola regex pada `add_source()`.
+  - `app.py`: Menambahkan `render_loading_state()` dan `render_error_state()` (dengan detail teknis tersembunyi & tombol **Coba Bangun Ulang Indeks**), membungkus `run_single_search()` dan `load_eval_table()` dengan penanganan error aman, serta menghapus pesan statis lama yang meminta refresh manual.
+  - `tests/test_crawler_multisource.py`: Menambahkan uji validasi pola regex tidak valid pada `add_source()`.
+  - `docs/AI_LOG.md`: Menambahkan entri catatan pembaruan ini.
+- **Bagian yang perlu diperiksa manusia:**
+  - Jalankan `python run_demo.py` dan uji skenario loading (mis. setelah Stop crawler / ubah model Dense) serta tampilan error.
