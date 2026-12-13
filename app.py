@@ -257,10 +257,12 @@ def _render_live_status_content(snap: dict) -> None:
 
 @st.fragment(run_every=1.5)
 def _render_live_status_polling(manager: BackgroundPipelineManager) -> None:
-    """Fragment polling otomatis setiap 1.5 detik saat ada proses background aktif."""
+    """Fragment status sidebar yang selalu terpasang agar ID fragment tidak hilang saat rerun."""
     live_snap = manager.get_snapshot()
     _render_live_status_content(live_snap)
-    if not live_snap["is_busy"] and st.session_state.get("_was_busy"):
+    if live_snap["is_busy"]:
+        st.session_state["_was_busy"] = True
+    elif st.session_state.get("_was_busy"):
         st.session_state["_was_busy"] = False
         st.rerun(scope="app")
 
@@ -269,12 +271,7 @@ def _render_sidebar(manager: BackgroundPipelineManager, snap: dict) -> None:
     """Merender status sistem real-time dan kontrol crawler background di sidebar."""
     with st.sidebar:
         st.subheader("Status sistem")
-        if snap["is_busy"]:
-            st.session_state["_was_busy"] = True
-            _render_live_status_polling(manager)
-        else:
-            st.session_state["_was_busy"] = False
-            _render_live_status_content(snap)
+        _render_live_status_polling(manager)
 
         st.divider()
         is_crawling = snap["crawler_state"] in ("running", "stopping")

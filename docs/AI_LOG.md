@@ -319,3 +319,19 @@ Dokumen ini mencatat setiap tugas yang dikerjakan dengan bantuan agen AI, berkas
   - `docs/AI_LOG.md`: Menambahkan entri catatan pembaruan ini.
 - **Bagian yang perlu diperiksa manusia:**
   - Jalankan `python run_demo.py` dan uji skenario loading (mis. setelah Stop crawler / ubah model Dense) serta tampilan error.
+
+
+---
+
+### [2026-12-13] - Perbaikan Warning Terminal Streamlit, Pembaruan README & Notebook, serta Analisis Kesiapan Aplikasi Mandiri
+- **Tugas:** Mengatasi warning `local_sources_watcher` (`torchvision`) dan fragment rerun di terminal Streamlit, memperbarui `README.md` dan Langkah 11 `ihsg_search.ipynb`, serta menyusun dokumen analisis kesiapan aplikasi mandiri & Setup Wizard.
+- **Berkas yang dibuat / diubah:**
+  - `.streamlit/config.toml`: Menambahkan `fileWatcherType = "none"` agar file watcher Streamlit tidak memicu lazy-import `transformers.models.zoedepth` -> `torchvision`.
+  - `app.py`: Menjaga `@st.fragment(run_every=1.5)` pada sidebar selalu terpasang sehingga warning `The fragment with id ... does not exist anymore` tidak muncul setelah full-app rerun.
+  - `README.md`: Memperbarui struktur proyek, tabel parameter `config.py`, panduan pengujian (`unittest discover -s tests`), serta panduan Web UI & fitur demo (`run_demo.py`).
+  - `ihsg_search.ipynb`: Memperbarui petunjuk peluncuran Web UI pada Langkah 11 untuk menyertakan `python run_demo.py`.
+  - `docs/READINESS_APP_AND_WIZARD.md`: Dokumen analisis kesiapan proyek menjadi aplikasi mandiri (desktop/browser tersendiri) dan Setup Wizard beserta roadmap bertahap.
+  - `docs/AI_LOG.md`: Menambahkan entri catatan pembaruan ini.
+- **Bagian yang perlu diperiksa manusia:**
+  - Jalankan `python run_demo.py` dan pastikan terminal bebas dari traceback `torchvision` maupun warning fragment.
+  - Tinjau dokumen [docs/READINESS_APP_AND_WIZARD.md](READINESS_APP_AND_WIZARD.md) dan `git status` sebelum commit.
