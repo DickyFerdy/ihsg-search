@@ -50,6 +50,12 @@ st.session_state.setdefault("active_query", "")
 st.session_state.setdefault("active_method", "Hybrid RRF")
 st.session_state.setdefault("active_k", 10)
 
+# Terapkan sinkronisasi pengaturan crawler sebelum widget sidebar dibuat
+_pending_sync = st.session_state.pop("_pending_crawl_sync", None)
+if _pending_sync:
+    for _sync_key, _sync_val in _pending_sync.items():
+        st.session_state[_sync_key] = _sync_val
+
 
 @st.cache_resource(max_entries=1)
 def get_pipeline_manager() -> BackgroundPipelineManager:
@@ -180,36 +186,62 @@ def _render_result_cards(
             )
 
 
+def _render_live_status_content(snap: dict) -> None:
+    """Merender metrik artikel terindeks, status retriever, dan progres crawler."""
+    st.metric("Artikel terindeks", f"{snap['corpus_count']:,}")
+
+    bm25_label = {
+        "ready": "Siap digunakan",
+        "building": "Membangun indeks...",
+        "empty": "Menunggu korpus",
+        "error": f"Error: {snap['bm25_error']}",
+    }.get(snap["bm25_state"], "Menunggu")
+
+    dense_label = {
+        "ready": "Siap digunakan",
+        "building": snap["dense_status"] or "Membangun di background...",
+        "empty": "Menunggu korpus",
+        "error": f"Error: {snap['dense_error']}",
+    }.get(snap["dense_state"], "Menunggu")
+
+    st.markdown(
+        f"- **BM25 Okapi:** {bm25_label} (`k1={config.BM25_K1}`, `b={config.BM25_B}`)\n"
+        f"- **Dense FAISS:** {dense_label}\n"
+        f"- **Hybrid RRF:** `k={config.RRF_K}`, `candidates={config.CANDIDATES}`"
+    )
+
+    if snap["crawler_state"] in ("running", "stopping", "done", "error"):
+        target_val = max(int(snap["crawler_target"]), 1)
+        saved_val = min(max(int(snap["crawler_saved"]), 0), target_val)
+        st.progress(saved_val / target_val, text=f"Crawler: {saved_val}/{target_val} artikel")
+        st.caption(snap["crawler_status"])
+        if snap["crawler_detail"]:
+            st.caption(snap["crawler_detail"])
+
+    if snap["is_busy"]:
+        st.info("Sinkronisasi otomatis aktif selama proses background berjalan.", icon=":material/sync:")
+
+
+@st.fragment(run_every=1.5)
+def _render_live_status_polling(manager: BackgroundPipelineManager) -> None:
+    """Fragment polling otomatis setiap 1.5 detik saat ada proses background aktif."""
+    live_snap = manager.get_snapshot()
+    _render_live_status_content(live_snap)
+    if not live_snap["is_busy"] and st.session_state.get("_was_busy"):
+        st.session_state["_was_busy"] = False
+        st.rerun(scope="app")
+
+
 def _render_sidebar(manager: BackgroundPipelineManager, snap: dict) -> None:
     """Merender status sistem real-time dan kontrol crawler background di sidebar."""
     with st.sidebar:
         st.subheader("Status sistem")
-        st.metric("Artikel terindeks", f"{snap['corpus_count']:,}")
-
-        bm25_label = {
-            "ready": "Siap digunakan",
-            "building": "Membangun indeks...",
-            "empty": "Menunggu korpus",
-            "error": f"Error: {snap['bm25_error']}",
-        }.get(snap["bm25_state"], "Menunggu")
-
-        dense_label = {
-            "ready": "Siap digunakan",
-            "building": snap["dense_status"] or "Membangun di background...",
-            "empty": "Menunggu korpus",
-            "error": f"Error: {snap['dense_error']}",
-        }.get(snap["dense_state"], "Menunggu")
-
-        st.markdown(
-            f"- **BM25 Okapi:** {bm25_label} (`k1={config.BM25_K1}`, `b={config.BM25_B}`)\n"
-            f"- **Dense FAISS:** {dense_label}\n"
-            f"- **Hybrid RRF:** `k={config.RRF_K}`, `candidates={config.CANDIDATES}`"
-        )
-
         if snap["is_busy"]:
-            st.info("Proses background sedang berjalan. Anda tetap dapat memakai fitur yang sudah siap.", icon=":material/sync:")
-            if st.button("Segarkan status", icon=":material/refresh:", use_container_width=True):
-                st.rerun()
+            st.session_state["_was_busy"] = True
+            _render_live_status_polling(manager)
+        else:
+            st.session_state["_was_busy"] = False
+            _render_live_status_content(snap)
 
         st.divider()
         is_crawling = snap["crawler_state"] in ("running", "stopping")
@@ -243,7 +275,7 @@ def _render_sidebar(manager: BackgroundPipelineManager, snap: dict) -> None:
                         st.error(msg)
             with col_stop:
                 if st.button(
-                    "Hentikan",
+                    "Stop",
                     type="secondary",
                     icon=":material/stop_circle:",
                     disabled=not is_crawling,
@@ -255,14 +287,6 @@ def _render_sidebar(manager: BackgroundPipelineManager, snap: dict) -> None:
                         st.rerun()
                     else:
                         st.error(msg)
-
-            if snap["crawler_state"] in ("running", "stopping", "done", "error"):
-                target_val = max(int(snap["crawler_target"]), 1)
-                saved_val = min(max(int(snap["crawler_saved"]), 0), target_val)
-                st.progress(saved_val / target_val, text=f"{saved_val}/{target_val} artikel")
-                st.caption(snap["crawler_status"])
-                if snap["crawler_detail"]:
-                    st.caption(snap["crawler_detail"])
 
         st.divider()
         active_src_names = [s["name"] for s in snap["sources"] if s.get("enabled", True)]
@@ -335,14 +359,25 @@ def _render_settings_tab(manager: BackgroundPipelineManager, snap: dict) -> None
             set_req_ihsg = st.checkbox("Wajib mengandung kata kunci IHSG / Indeks Harga Saham Gabungan", value=bool(getattr(config, "CRAWL_REQUIRE_IHSG", True)))
 
         if st.form_submit_button("Simpan Pengaturan Crawler", type="primary"):
-            config.CONTACT_EMAIL = set_email.strip()
+            email_clean = set_email.strip()
+            config.CONTACT_EMAIL = email_clean
             config.TARGET_DOCS = int(set_target)
             config.CRAWL_DELAY = float(set_delay)
             config.MAX_FETCHES = int(set_max_fetch)
             config.CRAWL_MIN_TEXT_LEN = int(set_min_len)
             config.CRAWL_REQUIRE_IHSG = bool(set_req_ihsg)
-            st.success("Pengaturan crawler berhasil diperbarui.")
+            # Jadwalkan sinkronisasi ke widget sidebar pada awal rerun berikutnya
+            st.session_state["_pending_crawl_sync"] = {
+                "bg_crawl_email": email_clean,
+                "bg_crawl_target": int(set_target),
+                "bg_crawl_delay": float(set_delay),
+                "bg_crawl_max_fetch": int(set_max_fetch),
+            }
+            st.session_state["_crawler_settings_saved"] = True
             st.rerun()
+
+    if st.session_state.pop("_crawler_settings_saved", False):
+        st.success("Pengaturan crawler berhasil diperbarui dan disinkronkan ke sidebar.")
 
     st.subheader("Sumber Crawling (Multi-Sumber)")
     sources = snap["sources"]

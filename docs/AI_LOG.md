@@ -295,3 +295,14 @@ Dokumen ini mencatat setiap tugas yang dikerjakan dengan bantuan agen AI, berkas
 - **Bagian yang perlu diperiksa manusia:**
   - Jalankan `python run_demo.py` untuk menguji tab **Pengaturan**, auto-sync metode pencarian, `top-k` hingga 100, serta tombol **Mulai** / **Hentikan** crawler.
   - Tinjau `git status` dan lakukan commit bila sudah sesuai.
+
+
+---
+
+### [2026-12-13] - Sinkronisasi Real-Time Status & Parameter Crawler
+- **Tugas:** Memperbaiki tampilan progress artikel terindeks agar sinkron otomatis secara real-time tanpa refresh manual, serta menyinkronkan perubahan parameter crawler dari tab **Pengaturan** ke panel **Crawler korpus (Background)** di sidebar.
+- **Berkas yang dibuat / diubah:**
+  - `app.py`: Memindahkan status & progress crawler sidebar ke `@st.fragment(run_every=1.5)` saat proses background aktif (auto-rerun `scope="app"` saat selesai), memperbarui `st.session_state["bg_crawl_*"]` saat menyimpan pengaturan crawler, dan mengubah label tombol `"Hentikan"` menjadi `"Stop"` agar tidak terpotong.
+  - `docs/AI_LOG.md`: Menambahkan entri catatan perbaikan ini.
+- **Bagian yang perlu diperiksa manusia:**
+  - Jalankan `python run_demo.py`, coba ubah parameter crawler di tab **Pengaturan** lalu cek panel sidebar, dan pantau progress crawler berjalan otomatis setiap 1.5 detik.
