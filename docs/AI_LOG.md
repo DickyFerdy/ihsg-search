@@ -264,3 +264,17 @@ Dokumen ini mencatat setiap tugas yang dikerjakan dengan bantuan agen AI, berkas
   - `docs/AI_LOG.md`: Menambahkan catatan pembaruan ini.
 - **Bagian yang perlu diperiksa manusia:**
   - Tinjau `git status` dan lakukan commit bila sudah sesuai.
+
+
+---
+
+### [2026-12-13] - Pengembangan Web UI Demo Kelas & Background Pipeline
+- **Tugas:** Mengembangkan antarmuka web Streamlit agar langsung terbuka instan tanpa terblokir pembangunan indeks/model, mendukung eksekusi crawler serta pembangunan indeks BM25 dan Dense FAISS di background thread, serta menambahkan fitur demonstrasi kelas.
+- **Berkas yang dibuat / diubah:**
+  - `retrieval/background.py`: Menambahkan `BackgroundPipelineManager` yang mengelola eksekusi background thread secara thread-safe untuk pemuatan korpus, pembangunan indeks BM25 lebih dulu, pembangunan indeks Dense FAISS + model embedding, serta menjalankan `run_crawler()` dari Web UI dengan pembaruan progres real-time dan auto re-indexing.
+  - `app.py`: Mengintegrasikan `BackgroundPipelineManager` dengan status sistem real-time dan kontrol **Crawler korpus (Background)** di sidebar, menambahkan mode **Bandingkan Semua (3 Kolom)** (BM25 vs Dense vs Hybrid RRF berdampingan), expander **Lihat Preprocessing & Penjelasan Peringkat (Demo IR)**, penyorotan kata kunci pada kartu hasil, serta tampilan `results/error_analysis.csv` pada tab evaluasi.
+  - `run_demo.py`: Menambahkan skrip peluncur cepat untuk langsung menjalankan Web UI demo Streamlit.
+  - `docs/AI_LOG.md`: Menambahkan entri catatan pengembangan ini.
+- **Bagian yang perlu diperiksa manusia:**
+  - Jalankan `python run_demo.py` (atau `streamlit run app.py`) untuk mencoba startup instan, tombol crawler background, serta mode perbandingan 3 kolom di browser.
+  - Periksa `git status` dan lakukan commit bila sudah sesuai.
