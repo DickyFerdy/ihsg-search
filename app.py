@@ -41,6 +41,7 @@ if _pending_sync:
 @st.cache_resource(max_entries=1)
 def get_pipeline_manager() -> BackgroundPipelineManager:
     """Mengembalikan singleton manager untuk pipeline background."""
+    config.load_user_settings()
     manager = BackgroundPipelineManager()
     manager.ensure_indexing_started()
     return manager
@@ -314,9 +315,7 @@ def _render_sidebar(manager: BackgroundPipelineManager, snap: dict) -> None:
         with st.expander("Crawler korpus (Background)", expanded=is_crawling):
             c_email = st.text_input("contact_email", value=config.CONTACT_EMAIL, key="bg_crawl_email")
             c_target = st.number_input("target_docs", min_value=1, max_value=100000, value=int(config.TARGET_DOCS), step=50, key="bg_crawl_target")
-            c_delay = st.number_input("crawl_delay (detik)", min_value=0.0, max_value=60.0, value=float(config.CRAWL_DELAY), step=0.2, key="bg_crawl_delay")
-            if c_delay < 2.0:
-                st.warning("Jeda < 2.0 detik berisiko memicu HTTP 429 / blokir IP dan menjadi tanggung jawab pengguna.", icon=":material/warning:")
+            c_delay = st.number_input("crawl_delay (detik)", min_value=2.0, max_value=60.0, value=max(float(config.CRAWL_DELAY), 2.0), step=0.5, key="bg_crawl_delay")
             c_max_fetch = st.number_input("max_fetches", min_value=1, max_value=100000, value=int(config.MAX_FETCHES), step=100, key="bg_crawl_max_fetch")
             c_repro = st.checkbox("Gunakan corpus_urls.txt (Mode Reproduksi)", value=True, key="bg_crawl_repro")
 
@@ -387,7 +386,7 @@ def _render_settings_tab(manager: BackgroundPipelineManager, snap: dict) -> None
         with cc1:
             set_email = st.text_input("Contact Email (User-Agent)", value=str(config.CONTACT_EMAIL))
             set_target = st.number_input("Target Dokumen", min_value=1, max_value=100000, value=int(config.TARGET_DOCS), step=100)
-            set_delay = st.number_input("Crawl Delay (detik, default 2.0; < 2.0 risiko pengguna)", min_value=0.0, max_value=60.0, value=float(config.CRAWL_DELAY), step=0.2)
+            set_delay = st.number_input("Crawl Delay (detik, minimal 2.0)", min_value=2.0, max_value=60.0, value=max(float(config.CRAWL_DELAY), 2.0), step=0.5)
         with cc2:
             set_max_fetch = st.number_input("Max Fetches per Sesi", min_value=1, max_value=100000, value=int(config.MAX_FETCHES), step=100)
             set_min_len = st.number_input("Panjang Minimal Teks (karakter)", min_value=50, max_value=5000, value=int(getattr(config, "CRAWL_MIN_TEXT_LEN", 300)), step=50)

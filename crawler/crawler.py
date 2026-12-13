@@ -265,7 +265,6 @@ def run_crawler(
     ui_updater=None,
     stop_event: threading.Event | None = None,
     sources: list[dict] | None = None,
-    allow_fast_crawl: bool = False,
     update_corpus_urls: bool = True,
 ):
     """Menjalankan crawling berita pasar modal secara terfokus, multi-sumber, dan idempoten."""
@@ -275,7 +274,7 @@ def run_crawler(
     email = (config.CONTACT_EMAIL if contact_email is None else contact_email).strip()
     if not email:
         raise ValueError("Crawling ditolak: CONTACT_EMAIL wajib diisi sebelum menjalankan crawler.")
-    if not allow_fast_crawl and session is None and crawl_delay < 2.0:
+    if session is None and crawl_delay < 2.0:
         raise ValueError("Crawling ditolak: CRAWL_DELAY tidak boleh kurang dari 2.0 detik.")
 
     user_agent = f"IR-Course-Bot/1.0 (tugas kuliah Information Retrieval; kontak: {email})"

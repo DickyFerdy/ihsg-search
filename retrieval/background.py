@@ -273,12 +273,12 @@ class BackgroundPipelineManager:
         min_text_len: int | None = None,
         require_ihsg: bool | None = None,
     ) -> tuple[bool, str]:
-        """Memulai crawler di background thread tanpa pembatasan minimal 2 detik."""
+        """Memulai crawler di background thread dengan batas jeda minimal 2.0 detik."""
         email_clean = (contact_email or "").strip()
         if not email_clean:
             return False, "contact_email wajib diisi sebelum memulai crawler."
-        if float(crawl_delay) < 0.0:
-            return False, "crawl_delay tidak boleh negatif."
+        if float(crawl_delay) < 2.0:
+            return False, "crawl_delay tidak boleh kurang dari 2.0 detik (aturan etika crawler)."
 
         min_len = int(config.CRAWL_MIN_TEXT_LEN if min_text_len is None else min_text_len)
         req_ihsg = bool(config.CRAWL_REQUIRE_IHSG if require_ihsg is None else require_ihsg)
@@ -367,7 +367,6 @@ class BackgroundPipelineManager:
                 ui_updater=_ui_updater,
                 stop_event=self._crawler_stop_event,
                 sources=sources_snapshot,
-                allow_fast_crawl=True,
                 update_corpus_urls=False,
             )
             after_count = _count_existing_corpus()

@@ -19,8 +19,6 @@ ihsg-search/
 ├── requirements.txt          # Daftar dependensi Python proyek
 ├── .streamlit/
 │   └── config.toml           # Konfigurasi Streamlit (fileWatcherType="none")
-├── .devcontainer/
-│   └── devcontainer.json     # Konfigurasi VS Code Dev Container / Codespaces
 ├── setup/                    # Widget instalasi dependensi untuk Langkah 1 notebook
 ├── crawler/                  # Pengambilan korpus multi-sumber (robots.txt, extractor, BFS, UI widget)
 ├── preprocess/               # Praproses teks bahasa Indonesia (normalisasi, stopword, stemmer)
@@ -46,7 +44,7 @@ ihsg-search/
         └── artikel_contoh.html     # Fixture HTML contoh untuk pengujian offline extract_article()
 ```
 
-Berkas yang **tidak di-commit** (diabaikan melalui `.gitignore` karena hak cipta artikel atau ukuran/turunan lokal): `data/corpus.jsonl`, `data/pool_to_label.csv`, `data/visited_urls.txt`, `data/known_urls.txt`, `indexes/`, dan `.venv/`.
+Berkas yang **tidak di-commit** (diabaikan melalui `.gitignore` karena hak cipta artikel atau ukuran/turunan lokal): `data/corpus.jsonl`, `data/pool_to_label.csv`, `data/visited_urls.txt`, `data/known_urls.txt`, `data/user_settings.json`, `indexes/`, dan `.venv/`.
 
 ---
 
@@ -58,7 +56,7 @@ Seluruh konstanta dikelola terpusat di [config.py](config.py):
 |---|---|---|
 | `SEED` | `42` | Seed acak tetap untuk `random`, `numpy`, dan pengacakan pooling |
 | `TARGET_DOCS` | `2000` | Jumlah artikel korpus target |
-| `CRAWL_DELAY` | `2.0` | Jeda default antar permintaan HTTP crawler (detik); di Web UI tersedia opsi `< 2.0` dengan peringatan risiko |
+| `CRAWL_DELAY` | `2.0` | Jeda minimal antar permintaan HTTP crawler (detik, minimal 2.0) |
 | `MAX_FETCHES` | `8000` | Batas aman maksimum pengambilan halaman per sesi |
 | `CRAWL_MIN_TEXT_LEN` | `300` | Panjang minimal teks artikel (karakter) |
 | `CRAWL_REQUIRE_IHSG` | `True` | Filter wajib memuat kata kunci `ihsg` / `indeks harga saham gabungan` |
@@ -149,9 +147,9 @@ Fitur utama Web UI:
 
 | Sistem | Kueri | nDCG@10 | MAP | MRR | P@10 | Latensi Rata-rata (ms) | Latensi P95 (ms) | Memori RSS (MB) | Ukuran Indeks (MB) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| BM25 | 25 | 0.6006 | 0.5242 | 0.8455 | 0.588 | 4.21 | 6.29 | 36.77 | 1.71 |
-| Dense | 25 | 0.6692 | 0.5792 | 0.8757 | 0.680 | 22.53 | 24.86 | 1225.40 | 2.96 |
-| Hybrid | 25 | 0.7417 | 0.7343 | 0.9280 | 0.696 | 28.35 | 32.66 | 1262.17 | 4.67 |
+| BM25 | 25 | 0.6006 | 0.5242 | 0.8455 | 0.588 | 4.53 | 6.50 | 36.34 | 1.71 |
+| Dense | 25 | 0.6692 | 0.5792 | 0.8757 | 0.680 | 25.05 | 27.57 | 1227.34 | 2.96 |
+| Hybrid | 25 | 0.7417 | 0.7343 | 0.9280 | 0.696 | 30.87 | 34.83 | 1263.68 | 4.67 |
 
 Catatan pengukuran efisiensi: latensi diukur pada kedalaman 100 dengan 1 putaran pemanasan wajib lalu 5 putaran bergilir (median per kueri); memori RSS diukur pada subproses Python bersih (memuat penuh `torch` dan bobot `multilingual-e5-small`).
 
@@ -191,4 +189,4 @@ Seluruh pekerjaan berbantuan AI dicatat secara kronologis di [docs/AI_LOG.md](do
 |---|---|---|
 | Moch. Dicky Ferdyansyah | 24081010121 | Inisialisasi repo, konfigurasi, crawler & pengumpulan 2.000 artikel, praproses, BM25, Dense FAISS, Hybrid RRF, pooling, evaluasi efektivitas & efisiensi, uji signifikansi, antarmuka web Streamlit (`app.py`), audit & perbaikan bug, dan finalisasi `README.md`. |
 | Bagas Novardi Abdurrahman | 24081010005 | Penilaian relevansi manual 500 baris (`data/pool_to_label.csv` -> `data/qrels.csv`), analisis error manual (`catatan_penyebab` pada `results/error_analysis.csv`), audit otomatis kualitas qrels (`evaluation/qrels_audit.py`), unit test (`tests/test_qrels_audit.py`), serta integrasi audit pada Langkah 7 notebook. |
-| Moch. Raihan Ardani | 24081010174 | Antarmuka widget `ipywidgets` pada Langkah 1 (`setup/install.py`) dan Langkah 3 (`crawler/ui.py`) serta modularisasi kode notebook ke paket Python terstruktur (`config.py`, `setup/`, `crawler/`, `preprocess/`, `retrieval/`, `evaluation/`). |
+| Moch. Raihan Ardani | 24081010174 | Antarmuka widget `ipywidgets` pada Langkah 1 (`setup/install.py`) dan Langkah 3 (`crawler/ui.py`), modularisasi paket (`config.py`, `setup/`, `crawler/`, `preprocess/`, `retrieval/`, `evaluation/`), pipeline background & Web UI demo (`retrieval/background.py`, mode perbandingan 3 kolom & tab Pengaturan di `app.py`, `run_demo.py`), crawler multi-sumber & graceful stop, optimasi (`search_with_details()`, `deque`, `heapq`, FAISS inkremental), serta unit test `tests/test_crawler_multisource.py`. |

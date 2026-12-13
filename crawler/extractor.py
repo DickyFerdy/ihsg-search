@@ -14,7 +14,6 @@ ARTICLE_URL_PATTERN = re.compile(r"^https://www\.cnbcindonesia\.com/market/\d{14
 DISALLOWED_SUBSTRINGS = ["?", "/embed", "/logout", "/search", "/api", "/partner", "/indeks/"]
 
 _FALLBACK_CONTENT_SELECTORS = [
-    ("div", {"class_": "detail-text"}),
     ("div", {"class_": "detail_text"}),
     ("div", {"class_": "read__content"}),
     ("div", {"itemprop": "articleBody"}),
@@ -81,7 +80,7 @@ def _extract_body_container(soup: BeautifulSoup):
     if detail_divs:
         return detail_divs[-1]
 
-    for tag_name, attrs in _FALLBACK_CONTENT_SELECTORS[1:]:
+    for tag_name, attrs in _FALLBACK_CONTENT_SELECTORS:
         found = soup.find(tag_name, **attrs)
         if found and len(found.find_all("p")) >= 2:
             return found

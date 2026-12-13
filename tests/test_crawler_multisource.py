@@ -9,7 +9,13 @@ from pathlib import Path
 import numpy as np
 
 import config
-from crawler.crawler import _compile_source_rules, _matches_source_rules, _sleep_with_stop, _source_already_in_queue
+from crawler.crawler import (
+    _compile_source_rules,
+    _matches_source_rules,
+    _sleep_with_stop,
+    _source_already_in_queue,
+    run_crawler,
+)
 from crawler.extractor import extract_article
 from retrieval.background import BackgroundPipelineManager
 from retrieval.bm25 import BM25Retriever
@@ -44,6 +50,7 @@ class TestMultiSourceAndBackground(unittest.TestCase):
     def setUp(self):
         self._tmpdir = tempfile.TemporaryDirectory()
         self._saved_config = {
+            "CRAWL_DELAY": config.CRAWL_DELAY,
             "BM25_K1": config.BM25_K1,
             "BM25_B": config.BM25_B,
             "EMBED_MODEL": config.EMBED_MODEL,
@@ -157,6 +164,29 @@ class TestMultiSourceAndBackground(unittest.TestCase):
         # Hanya 1 dokumen baru yang di-encode secara inkremental
         self.assertEqual(fake_model.encoded_counts, [2, 1])
         self.assertEqual(ret_v2.index.ntotal, 3)
+
+    def test_crawl_delay_minimum_enforced_and_clamped(self):
+        mgr = BackgroundPipelineManager()
+        ok, msg = mgr.start_crawler(
+            target_docs=10,
+            crawl_delay=0.5,
+            max_fetches=20,
+            contact_email="test@example.com",
+        )
+        self.assertFalse(ok)
+        self.assertIn("2.0", msg)
+
+        with self.assertRaises(ValueError):
+            run_crawler(
+                target_docs=10,
+                crawl_delay=1.0,
+                max_fetches=20,
+                contact_email="test@example.com",
+            )
+
+        config.PATH_USER_SETTINGS.write_text('{"CRAWL_DELAY": 0.2}', encoding="utf-8")
+        config.load_user_settings()
+        self.assertEqual(config.CRAWL_DELAY, 2.0)
 
 
 if __name__ == "__main__":

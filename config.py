@@ -93,7 +93,10 @@ def load_user_settings(settings_path: Path | None = None) -> None:
         if isinstance(data, dict):
             for key in _PERSISTENT_KEYS:
                 if key in data:
-                    globals()[key] = data[key]
+                    val = data[key]
+                    if key == "CRAWL_DELAY":
+                        val = max(float(val), 2.0)
+                    globals()[key] = val
     except Exception:
         pass
 
@@ -106,5 +109,4 @@ def save_user_settings(settings_path: Path | None = None) -> None:
     path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
-load_user_settings()
 print("Konfigurasi dan pustaka berhasil dimuat. Direktori siap.")

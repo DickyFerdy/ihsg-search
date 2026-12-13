@@ -354,7 +354,7 @@ Dokumen ini mencatat setiap tugas yang dikerjakan dengan bantuan agen AI, berkas
 
 ---
 
-### [2026-12-13] - Perbaikan Bug & Optimasi Efisiensi (`docs/PROJECT_ANALYSIS.md`)
+### [2026-12-13] - Perbaikan Bug & Optimasi Efisiensi (Audit Internal PR #3)
 - **Tugas:** Mengatasi seluruh temuan bug (#1–#4) dan inefisiensi (#1–#4) hasil audit proyek.
 - **Berkas yang dibuat / diubah:**
   - `app.py`: Memperbaiki short-circuit `(st.success(msg) or st.rerun())` menjadi `if/else` eksplisit (Bug #1), menambahkan invalidasi cache berbasis `mtime` pada `load_eval_table()` (Bug #3), serta menaikkan interval polling fragment menjadi `3.0` detik.
@@ -365,3 +365,17 @@ Dokumen ini mencatat setiap tugas yang dikerjakan dengan bantuan agen AI, berkas
   - `tests/test_crawler_multisource.py`: Menambahkan pengujian persistensi pengaturan, `heapq.nlargest`, deteksi sumber domain sama, dan indexing FAISS inkremental.
 - **Bagian yang perlu diperiksa manusia:**
   - Jalankan `python run_demo.py` dan uji tombol **Mulai** / **Stop** / **Tambah Sumber** serta persistensi pengaturan setelah restart.
+
+
+---
+
+### [2026-12-13] - Perapihan Pasca-Merge PR #3 (Etika Crawler, Isolasi Pengaturan, & Dokumentasi)
+- **Tugas:** Menindaklanjuti catatan review pasca-merge PR #3 agar aturan etika `CRAWL_DELAY >= 2.0` tetap ditegakkan, parameter eksperimen notebook tidak tertimpa `user_settings.json`, kode mati & referensi berkas fiktif dibersihkan, serta kontribusi PR #3 dicatat di `README.md`.
+- **Berkas yang dibuat / diubah:**
+  - `config.py`: Memindahkan pemanggilan `load_user_settings()` keluar dari level modul agar hanya dijalankan oleh Web UI, serta meng-clamp `CRAWL_DELAY >= 2.0` saat memuat JSON.
+  - `crawler/crawler.py`, `retrieval/background.py`, & `app.py`: Menghapus `allow_fast_crawl`, menegakkan batas minimal `crawl_delay >= 2.0` detik di backend dan UI, serta memanggil `config.load_user_settings()` di `get_pipeline_manager()` (`app.py`).
+  - `crawler/extractor.py`: Menghapus entri duplikat `div.detail-text` yang tidak pernah dicapai di `_FALLBACK_CONTENT_SELECTORS`.
+  - `tests/test_crawler_multisource.py`: Menambahkan `CRAWL_DELAY` ke `setUp`/`tearDown` dan unit test penegakan batas minimal `2.0` detik pada `start_crawler()`, `run_crawler()`, serta `load_user_settings()`.
+  - `README.md` & `docs/AI_LOG.md`: Menghapus referensi fiktif `.devcontainer/devcontainer.json` & `docs/PROJECT_ANALYSIS.md`, menyelaraskan keterangan `CRAWL_DELAY`, menambahkan `data/user_settings.json`, serta memperbarui kontribusi **Moch. Raihan Ardani** dari PR #3.
+- **Bagian yang perlu diperiksa manusia:**
+  - Tinjau `git status` dan diff perubahan sebelum melakukan commit.
