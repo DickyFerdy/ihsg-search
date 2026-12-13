@@ -81,7 +81,9 @@ def build_or_load_dense_index(
 
     corpus_ids = [doc["id"] for doc in corpus]
 
-    # Cek apakah berkas indeks dan mapping ID sudah ada dan cocok
+    # Cek apakah berkas indeks dan mapping ID sudah ada dan cocok (atau bisa ditambah inkremental)
+    existing_index = None
+    new_docs_start = 0
     if index_path.exists() and ids_path.exists():
         try:
             with open(ids_path, "r", encoding="utf-8") as f:
@@ -93,18 +95,27 @@ def build_or_load_dense_index(
                 if model_instance:
                     retriever._model = model_instance
                 return retriever
+            if saved_ids and len(saved_ids) < len(corpus_ids) and corpus_ids[:len(saved_ids)] == saved_ids:
+                candidate_index = faiss.read_index(str(index_path))
+                if candidate_index.ntotal == len(saved_ids):
+                    existing_index = candidate_index
+                    new_docs_start = len(saved_ids)
+                    print(f"Menambahkan {len(corpus_ids) - new_docs_start} dokumen baru secara inkremental ke indeks FAISS...")
+                else:
+                    print("Jumlah vektor FAISS tidak cocok dengan daftar ID. Membangun ulang indeks Dense...")
             else:
                 print("Daftar dokumen korpus berubah. Membangun ulang indeks Dense...")
         except Exception as e:
             print(f"Gagal memuat indeks dense ({e}). Membangun ulang...")
 
-    print(f"Memuat model {model_name} untuk embedding {len(corpus)} dokumen...")
+    target_corpus = corpus[new_docs_start:]
+    print(f"Memuat model {model_name} untuk embedding {len(target_corpus)} dokumen...")
     model = model_instance if model_instance else SentenceTransformer(model_name)
     model.max_seq_length = config.EMBED_MAX_LEN
 
     # Konvensi e5: dokumen diberi awalan 'passage: '
     # Teks yang diindeks: judul + ". " + isi
-    passages = ["passage: " + doc["title"] + ". " + doc["text"] for doc in corpus]
+    passages = ["passage: " + doc["title"] + ". " + doc["text"] for doc in target_corpus]
 
     print(f"Melakukan embedding {len(passages)} teks (batch_size={config.EMBED_BATCH})...")
     embeddings = model.encode(
@@ -114,8 +125,10 @@ def build_or_load_dense_index(
         show_progress_bar=True,
     ).astype(np.float32)
 
-    dimension = embeddings.shape[1]
-    index = faiss.IndexFlatIP(dimension)
+    if existing_index is not None:
+        index = existing_index
+    else:
+        index = faiss.IndexFlatIP(embeddings.shape[1])
     index.add(embeddings)
 
     # Simpan indeks FAISS dan daftar ID

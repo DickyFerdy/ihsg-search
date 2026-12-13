@@ -14,12 +14,17 @@ Pertanyaan penelitian:
 ihsg-search/
 ├── ihsg_search.ipynb         # Notebook utama orchestrator pipeline (Langkah 1-11)
 ├── app.py                    # Antarmuka web interaktif berbasis Streamlit
+├── run_demo.py               # Peluncur cepat Web UI demo
 ├── config.py                 # Konfigurasi terpusat, parameter, seed, dan path berkas
 ├── requirements.txt          # Daftar dependensi Python proyek
+├── .streamlit/
+│   └── config.toml           # Konfigurasi Streamlit (fileWatcherType="none")
+├── .devcontainer/
+│   └── devcontainer.json     # Konfigurasi VS Code Dev Container / Codespaces
 ├── setup/                    # Widget instalasi dependensi untuk Langkah 1 notebook
-├── crawler/                  # Pengambilan korpus (robots.txt, extractor, BFS, UI widget)
+├── crawler/                  # Pengambilan korpus multi-sumber (robots.txt, extractor, BFS, UI widget)
 ├── preprocess/               # Praproses teks bahasa Indonesia (normalisasi, stopword, stemmer)
-├── retrieval/                # Retriever BM25 Okapi, Dense FAISS, Hybrid RRF, fungsi cari()
+├── retrieval/                # Retriever BM25, Dense FAISS, Hybrid RRF, dan background pipeline
 ├── evaluation/               # Pooling, pembaca/audit qrels, metrik efektivitas, efisiensi, signifikansi
 ├── data/
 │   ├── queries.csv           # 25 kueri uji (qid, query)
@@ -32,9 +37,13 @@ ihsg-search/
 │   ├── error_analysis.csv    # Pemetaan kueri terburuk/terbaik beserta catatan penyebab manual
 │   └── top10_evidence.md     # Bukti mentah top-10 hasil tiap sistem untuk 25 kueri
 ├── docs/
-│   └── AI_LOG.md             # Log transparan penggunaan alat bantu AI
-└── tests/fixtures/
-    └── artikel_contoh.html   # Fixture HTML contoh untuk pengujian offline extract_article()
+│   ├── AI_LOG.md             # Log transparan penggunaan alat bantu AI
+│   └── READINESS_APP_AND_WIZARD.md  # Analisis kesiapan aplikasi mandiri & Setup Wizard
+└── tests/
+    ├── test_qrels_audit.py         # Unit test audit qrels
+    ├── test_crawler_multisource.py # Unit test ekstraktor multi-sumber & background manager
+    └── fixtures/
+        └── artikel_contoh.html     # Fixture HTML contoh untuk pengujian offline extract_article()
 ```
 
 Berkas yang **tidak di-commit** (diabaikan melalui `.gitignore` karena hak cipta artikel atau ukuran/turunan lokal): `data/corpus.jsonl`, `data/pool_to_label.csv`, `data/visited_urls.txt`, `data/known_urls.txt`, `indexes/`, dan `.venv/`.
@@ -49,8 +58,11 @@ Seluruh konstanta dikelola terpusat di [config.py](config.py):
 |---|---|---|
 | `SEED` | `42` | Seed acak tetap untuk `random`, `numpy`, dan pengacakan pooling |
 | `TARGET_DOCS` | `2000` | Jumlah artikel korpus target |
-| `CRAWL_DELAY` | `2.0` | Jeda minimal antar permintaan HTTP crawler (detik) |
+| `CRAWL_DELAY` | `2.0` | Jeda default antar permintaan HTTP crawler (detik); di Web UI tersedia opsi `< 2.0` dengan peringatan risiko |
 | `MAX_FETCHES` | `8000` | Batas aman maksimum pengambilan halaman per sesi |
+| `CRAWL_MIN_TEXT_LEN` | `300` | Panjang minimal teks artikel (karakter) |
+| `CRAWL_REQUIRE_IHSG` | `True` | Filter wajib memuat kata kunci `ihsg` / `indeks harga saham gabungan` |
+| `CRAWL_SOURCES` | `[CNBC Indonesia]` | Daftar sumber crawling aktif (dapat ditambah/diatur via tab **Pengaturan** di Web UI) |
 | `BM25_K1` / `BM25_B` | `1.5` / `0.75` | Parameter standar BM25 Okapi (`rank_bm25`) |
 | `EMBED_MODEL` | `intfloat/multilingual-e5-small` | Model embedding multibahasa (awalan `passage: ` dan `query: `) |
 | `EMBED_MAX_LEN` / `EMBED_BATCH` | `256` / `64` | Panjang sekuens maksimum dan ukuran batch encoding |
@@ -94,35 +106,40 @@ Pilih `.venv` sebagai kernel notebook, lalu jalankan sel kode berurutan dari **L
 - Langkah 8–10: Evaluasi efektivitas, efisiensi, uji signifikansi, dan pemetaan analisis error.
 - Langkah 11: Demonstrasi pencarian `cari()`.
 
-### 4. Menjalankan Pengujian Audit Qrels
+### 4. Menjalankan Pengujian Otomatis
 
-Dari direktori utama proyek, jalankan:
+Dari direktori utama proyek, jalankan seluruh unit test (`tests.test_qrels_audit` dan `tests.test_crawler_multisource`):
 
 ```powershell
-.venv\Scripts\python.exe -m unittest tests.test_qrels_audit -v
+.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
 Atau setelah mengaktifkan `.venv`:
 
 ```powershell
-python -m unittest tests.test_qrels_audit -v
+python -m unittest discover -s tests -v
 ```
 
-Pengujian ini mencakup qrels valid, label/ID/duplikasi bermasalah, dan docid yang tidak ditemukan dalam korpus.
+Pengujian ini mencakup audit qrels (label, duplikasi, docid terhadap korpus), ekstraksi multi-sumber, aturan URL, `stop_event` crawler, serta `BackgroundPipelineManager`.
 
 ### 5. Menjalankan Antarmuka Web Streamlit (`app.py`)
-Pastikan `data/corpus.jsonl` dan indeks di `indexes/` sudah tersedia (hasil Langkah 3–4), lalu jalankan dari terminal pada direktori root proyek:
+Web UI mendukung **startup instan** (BM25 siap lebih dulu sementara Dense FAISS & crawler berjalan di background dengan sinkronisasi real-time). Jalankan dari direktori root proyek:
+
+```powershell
+python run_demo.py
+```
+
+Atau langsung lewat Streamlit:
 
 ```powershell
 .venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-Atau setelah mengaktifkan `.venv`:
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-streamlit run app.py
-```
+Fitur utama Web UI:
+- **Pencarian berita:** Auto-sync metode (`Bandingkan Semua (3 Kolom)`, `Hybrid RRF`, `BM25 Okapi`, `Dense FAISS`), slider `top-k` hingga `100`, highlight kata kunci, badge peringkat RRF, dan expander transparansi preprocessing.
+- **Crawler Background:** Tombol **Mulai** & **Stop** dengan progress bar real-time di sidebar dan auto re-indexing.
+- **Ringkasan evaluasi:** Tabel `summary.csv`, grafik `nDCG@10`, `significance.csv`, dan filter `error_analysis.csv`.
+- **Pengaturan:** Konfigurasi parameter BM25, Dense, RRF, Crawler, dan manajemen sumber crawling multi-sumber.
 
 ---
 

@@ -4,6 +4,7 @@ Menyediakan fungsi pemuatan korpus dari JSONL serta kelas BM25Retriever
 dengan antarmuka pencarian terstandarisasi search(query, k).
 """
 
+import heapq
 import json
 import pickle
 import statistics
@@ -99,15 +100,12 @@ class BM25Retriever:
 
         scores = self.bm25.get_scores(query_tokens)
 
-        # Ambil hanya dokumen dengan skor positif
+        # Ambil top-k dokumen berskor positif dalam O(N log k)
         positive_indices = [i for i, score in enumerate(scores) if score > 0]
         if not positive_indices:
             return []
 
-        # Urutkan berdasarkan skor tertinggi (descending)
-        positive_indices.sort(key=lambda i: scores[i], reverse=True)
-        top_indices = positive_indices[:k]
-
+        top_indices = heapq.nlargest(k, positive_indices, key=lambda i: scores[i])
         return [(self.doc_ids[i], float(scores[i])) for i in top_indices]
 
 

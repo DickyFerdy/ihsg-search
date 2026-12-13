@@ -264,3 +264,104 @@ Dokumen ini mencatat setiap tugas yang dikerjakan dengan bantuan agen AI, berkas
   - `docs/AI_LOG.md`: Menambahkan catatan pembaruan ini.
 - **Bagian yang perlu diperiksa manusia:**
   - Tinjau `git status` dan lakukan commit bila sudah sesuai.
+
+
+---
+
+### [2026-12-13] - Pengembangan Web UI Demo Kelas & Background Pipeline
+- **Tugas:** Mengembangkan antarmuka web Streamlit agar langsung terbuka instan tanpa terblokir pembangunan indeks/model, mendukung eksekusi crawler serta pembangunan indeks BM25 dan Dense FAISS di background thread, serta menambahkan fitur demonstrasi kelas.
+- **Berkas yang dibuat / diubah:**
+  - `retrieval/background.py`: Menambahkan `BackgroundPipelineManager` yang mengelola eksekusi background thread secara thread-safe untuk pemuatan korpus, pembangunan indeks BM25 lebih dulu, pembangunan indeks Dense FAISS + model embedding, serta menjalankan `run_crawler()` dari Web UI dengan pembaruan progres real-time dan auto re-indexing.
+  - `app.py`: Mengintegrasikan `BackgroundPipelineManager` dengan status sistem real-time dan kontrol **Crawler korpus (Background)** di sidebar, menambahkan mode **Bandingkan Semua (3 Kolom)** (BM25 vs Dense vs Hybrid RRF berdampingan), expander **Lihat Preprocessing & Penjelasan Peringkat (Demo IR)**, penyorotan kata kunci pada kartu hasil, serta tampilan `results/error_analysis.csv` pada tab evaluasi.
+  - `run_demo.py`: Menambahkan skrip peluncur cepat untuk langsung menjalankan Web UI demo Streamlit.
+  - `docs/AI_LOG.md`: Menambahkan entri catatan pengembangan ini.
+- **Bagian yang perlu diperiksa manusia:**
+  - Jalankan `python run_demo.py` (atau `streamlit run app.py`) untuk mencoba startup instan, tombol crawler background, serta mode perbandingan 3 kolom di browser.
+  - Periksa `git status` dan lakukan commit bila sudah sesuai.
+
+
+---
+
+### [2026-12-13] - Tab Pengaturan, Hentikan Crawler, Auto-Sync, Top-K 100 & Multi-Sumber
+- **Tugas:** Mengembangkan Web UI agar mendukung pengaturan parameter search engine & crawler, menghapus limit minimal `crawl_delay = 2.0s` di Web UI, menambahkan tombol hentikan crawler, memperluas batas `top-k` hingga `100`, membuat pilihan metode & `top-k` otomatis sinkron tanpa tekan Enter, serta mendukung crawling multi-sumber.
+- **Berkas yang dibuat / diubah:**
+  - `config.py`: Menambahkan `CRAWL_MIN_TEXT_LEN`, `CRAWL_REQUIRE_IHSG`, dan daftar `CRAWL_SOURCES` default (CNBC Indonesia).
+  - `crawler/extractor.py`: Memperluas `extract_article()` dengan fallback selector HTML artikel umum dan metadata tanggal agar kompatibel dengan sumber berita selain CNBC Indonesia.
+  - `crawler/crawler.py`: Menambahkan parameter `stop_event` (graceful stop), `sources` (multi-sumber sitemap + seed HTML + cache `robots.txt` per domain), serta `allow_fast_crawl` agar Web UI dapat memakai `crawl_delay` mulai `0.0` detik.
+  - `retrieval/background.py`: Menambahkan `stop_crawler()`, `apply_search_settings()`, serta `set_sources()` / `add_source()` pada `BackgroundPipelineManager`.
+  - `app.py`: Menambahkan tab **Pengaturan**, tombol **Hentikan** crawler di sidebar, memperluas slider `top-k` hingga `100`, dan memindahkan kontrol metode & `top-k` ke luar `st.form` agar otomatis sinkron.
+  - `tests/test_crawler_multisource.py`: Menambahkan unit test untuk ekstraktor multi-sumber, aturan sumber, `stop_event`, dan `BackgroundPipelineManager`.
+  - `docs/AI_LOG.md`: Menambahkan entri catatan pengembangan ini.
+- **Bagian yang perlu diperiksa manusia:**
+  - Jalankan `python run_demo.py` untuk menguji tab **Pengaturan**, auto-sync metode pencarian, `top-k` hingga 100, serta tombol **Mulai** / **Hentikan** crawler.
+  - Tinjau `git status` dan lakukan commit bila sudah sesuai.
+
+
+---
+
+### [2026-12-13] - Sinkronisasi Real-Time Status & Parameter Crawler
+- **Tugas:** Memperbaiki tampilan progress artikel terindeks agar sinkron otomatis secara real-time tanpa refresh manual, serta menyinkronkan perubahan parameter crawler dari tab **Pengaturan** ke panel **Crawler korpus (Background)** di sidebar.
+- **Berkas yang dibuat / diubah:**
+  - `app.py`: Memindahkan status & progress crawler sidebar ke `@st.fragment(run_every=1.5)` saat proses background aktif (auto-rerun `scope="app"` saat selesai), memperbarui `st.session_state["bg_crawl_*"]` saat menyimpan pengaturan crawler, dan mengubah label tombol `"Hentikan"` menjadi `"Stop"` agar tidak terpotong.
+  - `docs/AI_LOG.md`: Menambahkan entri catatan perbaikan ini.
+- **Bagian yang perlu diperiksa manusia:**
+  - Jalankan `python run_demo.py`, coba ubah parameter crawler di tab **Pengaturan** lalu cek panel sidebar, dan pantau progress crawler berjalan otomatis setiap 1.5 detik.
+
+
+---
+
+### [2026-12-13] - Loading Handler & Error Handler Terpusat
+- **Tugas:** Menambahkan komponen loading handler dan error handler terpusat agar proses background (seperti rebuild Dense FAISS setelah stop crawler) dan potensi kegagalan pencarian/indeks/CSV tertangani dengan rapi.
+- **Berkas yang dibuat / diubah:**
+  - `retrieval/background.py`: Menambahkan pelacakan progres (`dense_progress`), `traceback` (`bm25_trace`, `dense_trace`), serta validasi pola regex pada `add_source()`.
+  - `app.py`: Menambahkan `render_loading_state()` dan `render_error_state()` (dengan detail teknis tersembunyi & tombol **Coba Bangun Ulang Indeks**), membungkus `run_single_search()` dan `load_eval_table()` dengan penanganan error aman, serta menghapus pesan statis lama yang meminta refresh manual.
+  - `tests/test_crawler_multisource.py`: Menambahkan uji validasi pola regex tidak valid pada `add_source()`.
+  - `docs/AI_LOG.md`: Menambahkan entri catatan pembaruan ini.
+- **Bagian yang perlu diperiksa manusia:**
+  - Jalankan `python run_demo.py` dan uji skenario loading (mis. setelah Stop crawler / ubah model Dense) serta tampilan error.
+
+
+---
+
+### [2026-12-13] - Perbaikan Warning Terminal Streamlit, Pembaruan README & Notebook, serta Analisis Kesiapan Aplikasi Mandiri
+- **Tugas:** Mengatasi warning `local_sources_watcher` (`torchvision`) dan fragment rerun di terminal Streamlit, memperbarui `README.md` dan Langkah 11 `ihsg_search.ipynb`, serta menyusun dokumen analisis kesiapan aplikasi mandiri & Setup Wizard.
+- **Berkas yang dibuat / diubah:**
+  - `.streamlit/config.toml`: Menambahkan `fileWatcherType = "none"` agar file watcher Streamlit tidak memicu lazy-import `transformers.models.zoedepth` -> `torchvision`.
+  - `app.py`: Menjaga `@st.fragment(run_every=1.5)` pada sidebar selalu terpasang sehingga warning `The fragment with id ... does not exist anymore` tidak muncul setelah full-app rerun.
+  - `README.md`: Memperbarui struktur proyek, tabel parameter `config.py`, panduan pengujian (`unittest discover -s tests`), serta panduan Web UI & fitur demo (`run_demo.py`).
+  - `ihsg_search.ipynb`: Memperbarui petunjuk peluncuran Web UI pada Langkah 11 untuk menyertakan `python run_demo.py`.
+  - `docs/READINESS_APP_AND_WIZARD.md`: Dokumen analisis kesiapan proyek menjadi aplikasi mandiri (desktop/browser tersendiri) dan Setup Wizard beserta roadmap bertahap.
+  - `docs/AI_LOG.md`: Menambahkan entri catatan pembaruan ini.
+- **Bagian yang perlu diperiksa manusia:**
+  - Jalankan `python run_demo.py` dan pastikan terminal bebas dari traceback `torchvision` maupun warning fragment.
+  - Tinjau dokumen [docs/READINESS_APP_AND_WIZARD.md](READINESS_APP_AND_WIZARD.md) dan `git status` sebelum commit.
+
+
+---
+
+### [2026-12-13] - Perbaikan Review Pra-Merge & Refactoring Ringkas
+- **Tugas:** Menindaklanjuti seluruh catatan review sebelum merge ke `main` sekaligus meringkas kode agar lebih mudah dibaca dan tidak terjadi duplikasi.
+- **Berkas yang dibuat / diubah:**
+  - `retrieval/hybrid.py`: Menambahkan `HybridRetriever.search_with_details()` agar penggabungan RRF dan rincian peringkat BM25/Dense dihitung dalam 1x pass.
+  - `crawler/crawler.py`: Mengekstrak helper `_discover_urls_from_sources()` (memindai sumber baru meski antrean lama belum kosong + cek `robots.txt` pada `sm_url`/`seed_url`) dan menambahkan `update_corpus_urls: bool = True` untuk melindungi `data/corpus_urls.txt` saat dijalankan dari Web UI.
+  - `retrieval/background.py`: Menambahkan guard `confirm_rebuild` & pengecekan `_index_thread.is_alive()` pada `apply_search_settings()`, meneruskan `update_corpus_urls=False` dari Web UI, serta mengisi `self.crawler_error`.
+  - `app.py`: Dirapikan dari ~760 baris menjadi ~370 baris melalui helper `_render_method_panel()`, memakai 1x encoding Hybrid, mengganti `use_container_width=True` -> `width="stretch"`, menghapus `unsafe_allow_html=True` (`:orange-background[...]`), mengembalikan `alt=`, key deterministik, peringatan `crawl_delay < 2.0`, dan konfirmasi rebuild Dense.
+  - `tests/test_crawler_multisource.py`: Menambahkan `setUp`/`tearDown` pemulihan `config.*` serta unit test `search_with_details()` dan guard `confirm_rebuild`.
+  - `README.md` & `docs/AI_LOG.md`: Penyelarasan dokumentasi opsi `crawl_delay` dan log pembaruan.
+- **Bagian yang perlu diperiksa manusia:**
+  - Jalankan `python run_demo.py` untuk menguji ulang Web UI yang sudah diringkas, lalu tinjau `git status` sebelum merge.
+
+
+---
+
+### [2026-12-13] - Perbaikan Bug & Optimasi Efisiensi (`docs/PROJECT_ANALYSIS.md`)
+- **Tugas:** Mengatasi seluruh temuan bug (#1–#4) dan inefisiensi (#1–#4) hasil audit proyek.
+- **Berkas yang dibuat / diubah:**
+  - `app.py`: Memperbaiki short-circuit `(st.success(msg) or st.rerun())` menjadi `if/else` eksplisit (Bug #1), menambahkan invalidasi cache berbasis `mtime` pada `load_eval_table()` (Bug #3), serta menaikkan interval polling fragment menjadi `3.0` detik.
+  - `crawler/crawler.py`: Mengganti antrean `list.pop(0)` menjadi `collections.deque` (`O(1)`) dan memperbaiki `_source_already_in_queue()` agar kanal baru pada domain yang sama tetap dipindai (Bug #2).
+  - `retrieval/dense.py`: Menambahkan penambahan vektor FAISS secara inkremental (`index.add()`) ketika korpus bertambah sebagai *prefix* tanpa encode ulang dari nol.
+  - `retrieval/bm25.py`: Mengoptimalkan pemilihan top-k menggunakan `heapq.nlargest` (`O(N log k)`).
+  - `config.py`, `retrieval/background.py`, & `.gitignore`: Menambahkan persistensi pengaturan pengguna ke `data/user_settings.json` (Bug #4).
+  - `tests/test_crawler_multisource.py`: Menambahkan pengujian persistensi pengaturan, `heapq.nlargest`, deteksi sumber domain sama, dan indexing FAISS inkremental.
+- **Bagian yang perlu diperiksa manusia:**
+  - Jalankan `python run_demo.py` dan uji tombol **Mulai** / **Stop** / **Tambah Sumber** serta persistensi pengaturan setelah restart.
