@@ -278,3 +278,20 @@ Dokumen ini mencatat setiap tugas yang dikerjakan dengan bantuan agen AI, berkas
 - **Bagian yang perlu diperiksa manusia:**
   - Jalankan `python run_demo.py` (atau `streamlit run app.py`) untuk mencoba startup instan, tombol crawler background, serta mode perbandingan 3 kolom di browser.
   - Periksa `git status` dan lakukan commit bila sudah sesuai.
+
+
+---
+
+### [2026-12-13] - Tab Pengaturan, Hentikan Crawler, Auto-Sync, Top-K 100 & Multi-Sumber
+- **Tugas:** Mengembangkan Web UI agar mendukung pengaturan parameter search engine & crawler, menghapus limit minimal `crawl_delay = 2.0s` di Web UI, menambahkan tombol hentikan crawler, memperluas batas `top-k` hingga `100`, membuat pilihan metode & `top-k` otomatis sinkron tanpa tekan Enter, serta mendukung crawling multi-sumber.
+- **Berkas yang dibuat / diubah:**
+  - `config.py`: Menambahkan `CRAWL_MIN_TEXT_LEN`, `CRAWL_REQUIRE_IHSG`, dan daftar `CRAWL_SOURCES` default (CNBC Indonesia).
+  - `crawler/extractor.py`: Memperluas `extract_article()` dengan fallback selector HTML artikel umum dan metadata tanggal agar kompatibel dengan sumber berita selain CNBC Indonesia.
+  - `crawler/crawler.py`: Menambahkan parameter `stop_event` (graceful stop), `sources` (multi-sumber sitemap + seed HTML + cache `robots.txt` per domain), serta `allow_fast_crawl` agar Web UI dapat memakai `crawl_delay` mulai `0.0` detik.
+  - `retrieval/background.py`: Menambahkan `stop_crawler()`, `apply_search_settings()`, serta `set_sources()` / `add_source()` pada `BackgroundPipelineManager`.
+  - `app.py`: Menambahkan tab **Pengaturan**, tombol **Hentikan** crawler di sidebar, memperluas slider `top-k` hingga `100`, dan memindahkan kontrol metode & `top-k` ke luar `st.form` agar otomatis sinkron.
+  - `tests/test_crawler_multisource.py`: Menambahkan unit test untuk ekstraktor multi-sumber, aturan sumber, `stop_event`, dan `BackgroundPipelineManager`.
+  - `docs/AI_LOG.md`: Menambahkan entri catatan pengembangan ini.
+- **Bagian yang perlu diperiksa manusia:**
+  - Jalankan `python run_demo.py` untuk menguji tab **Pengaturan**, auto-sync metode pencarian, `top-k` hingga 100, serta tombol **Mulai** / **Hentikan** crawler.
+  - Tinjau `git status` dan lakukan commit bila sudah sesuai.

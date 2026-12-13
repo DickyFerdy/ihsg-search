@@ -15,6 +15,22 @@ CONTACT_EMAIL = "dickyferdy5@gmail.com"
 TARGET_DOCS = 2000
 CRAWL_DELAY = 2.0
 MAX_FETCHES = 8000
+CRAWL_MIN_TEXT_LEN = 300
+CRAWL_REQUIRE_IHSG = True
+CRAWL_SOURCES = [
+    {
+        "name": "CNBC Indonesia (Market)",
+        "enabled": True,
+        "sitemap_urls": [
+            "https://www.cnbcindonesia.com/market/sitemap_news.xml",
+            "https://www.cnbcindonesia.com/market/sitemap_web.xml",
+        ],
+        "seed_urls": [
+            "https://www.cnbcindonesia.com/market",
+        ],
+        "url_pattern": r"^https://www\.cnbcindonesia\.com/market/\d{14}-\d+-\d+/[^/?#]+$",
+    },
+]
 
 # Konfigurasi retriever leksikal (BM25 Okapi)
 BM25_K1 = 1.5

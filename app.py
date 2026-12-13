@@ -1,7 +1,8 @@
 """Antarmuka web interaktif berbasis Streamlit untuk mesin pencari berita IHSG.
 
 Mendukung startup instan dengan pembangunan indeks dan crawler di background,
-serta mode demonstrasi kelas (perbandingan 3 metode dan transparansi IR).
+tab Pengaturan lengkap (BM25, Dense, RRF, Crawler, Multi-Sumber), tombol hentikan
+crawler, top-k hingga 100, auto-sync metode pencarian, serta mode demo kelas.
 """
 
 import html as html_lib
@@ -173,7 +174,7 @@ def _render_result_cards(
                     unsafe_allow_html=True,
                 )
             st.link_button(
-                "Baca di CNBC Indonesia",
+                "Baca di sumber asli",
                 row["url"],
                 icon=":material/open_in_new:",
             )
@@ -200,8 +201,9 @@ def _render_sidebar(manager: BackgroundPipelineManager, snap: dict) -> None:
         }.get(snap["dense_state"], "Menunggu")
 
         st.markdown(
-            f"- **BM25 Okapi:** {bm25_label}\n"
-            f"- **Dense FAISS:** {dense_label}"
+            f"- **BM25 Okapi:** {bm25_label} (`k1={config.BM25_K1}`, `b={config.BM25_B}`)\n"
+            f"- **Dense FAISS:** {dense_label}\n"
+            f"- **Hybrid RRF:** `k={config.RRF_K}`, `candidates={config.CANDIDATES}`"
         )
 
         if snap["is_busy"]:
@@ -210,35 +212,51 @@ def _render_sidebar(manager: BackgroundPipelineManager, snap: dict) -> None:
                 st.rerun()
 
         st.divider()
-        with st.expander("Crawler korpus (Background)", expanded=(snap["crawler_state"] == "running")):
+        is_crawling = snap["crawler_state"] in ("running", "stopping")
+        with st.expander("Crawler korpus (Background)", expanded=is_crawling):
             c_email = st.text_input("contact_email", value=config.CONTACT_EMAIL, key="bg_crawl_email")
             c_target = st.number_input("target_docs", min_value=1, max_value=100000, value=int(config.TARGET_DOCS), step=50, key="bg_crawl_target")
-            c_delay = st.number_input("crawl_delay (detik)", min_value=2.0, max_value=60.0, value=max(2.0, float(config.CRAWL_DELAY)), step=0.5, key="bg_crawl_delay")
+            c_delay = st.number_input("crawl_delay (detik)", min_value=0.0, max_value=60.0, value=float(config.CRAWL_DELAY), step=0.2, key="bg_crawl_delay")
             c_max_fetch = st.number_input("max_fetches", min_value=1, max_value=100000, value=int(config.MAX_FETCHES), step=100, key="bg_crawl_max_fetch")
             c_repro = st.checkbox("Gunakan corpus_urls.txt (Mode Reproduksi)", value=True, key="bg_crawl_repro")
 
-            is_crawling = snap["crawler_state"] == "running"
-            if st.button(
-                "Jalankan Crawler di Background",
-                type="primary",
-                icon=":material/cloud_download:",
-                disabled=is_crawling,
-                use_container_width=True,
-            ):
-                ok, msg = manager.start_crawler(
-                    target_docs=int(c_target),
-                    crawl_delay=float(c_delay),
-                    max_fetches=int(c_max_fetch),
-                    contact_email=c_email,
-                    use_corpus_urls=bool(c_repro),
-                )
-                if ok:
-                    st.success(msg)
-                    st.rerun()
-                else:
-                    st.error(msg)
+            col_start, col_stop = st.columns(2)
+            with col_start:
+                if st.button(
+                    "Mulai",
+                    type="primary",
+                    icon=":material/cloud_download:",
+                    disabled=is_crawling,
+                    use_container_width=True,
+                ):
+                    ok, msg = manager.start_crawler(
+                        target_docs=int(c_target),
+                        crawl_delay=float(c_delay),
+                        max_fetches=int(c_max_fetch),
+                        contact_email=c_email,
+                        use_corpus_urls=bool(c_repro),
+                    )
+                    if ok:
+                        st.success(msg)
+                        st.rerun()
+                    else:
+                        st.error(msg)
+            with col_stop:
+                if st.button(
+                    "Hentikan",
+                    type="secondary",
+                    icon=":material/stop_circle:",
+                    disabled=not is_crawling,
+                    use_container_width=True,
+                ):
+                    ok, msg = manager.stop_crawler()
+                    if ok:
+                        st.warning(msg)
+                        st.rerun()
+                    else:
+                        st.error(msg)
 
-            if snap["crawler_state"] in ("running", "done", "error"):
+            if snap["crawler_state"] in ("running", "stopping", "done", "error"):
                 target_val = max(int(snap["crawler_target"]), 1)
                 saved_val = min(max(int(snap["crawler_saved"]), 0), target_val)
                 st.progress(saved_val / target_val, text=f"{saved_val}/{target_val} artikel")
@@ -247,13 +265,125 @@ def _render_sidebar(manager: BackgroundPipelineManager, snap: dict) -> None:
                     st.caption(snap["crawler_detail"])
 
         st.divider()
-        st.caption("Sumber korpus: CNBC Indonesia kanal `/market/`")
-        st.markdown(
-            "**Metode tersedia**\n"
-            "- **BM25 Okapi:** Pencarian leksikal (`k1=1.5`, `b=0.75`)\n"
-            "- **Dense FAISS:** Semantik `intfloat/multilingual-e5-small`\n"
-            "- **Hybrid RRF:** Gabungan BM25 + Dense (`k=60`, `100` kandidat)"
+        active_src_names = [s["name"] for s in snap["sources"] if s.get("enabled", True)]
+        st.caption(f"Sumber aktif ({len(active_src_names)}): {', '.join(active_src_names) or '-'}")
+
+
+def _render_settings_tab(manager: BackgroundPipelineManager, snap: dict) -> None:
+    """Merender tab Pengaturan lengkap untuk Search Engine, Crawler, dan Multi-Sumber."""
+    st.subheader("Pengaturan Search Engine")
+    with st.form("search_settings_form", border=True):
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            st.markdown("**BM25 Okapi**")
+            bm25_k1 = st.number_input("BM25 k1", min_value=0.1, max_value=5.0, value=float(config.BM25_K1), step=0.1)
+            bm25_b = st.number_input("BM25 b", min_value=0.0, max_value=1.0, value=float(config.BM25_B), step=0.05)
+
+        with col2:
+            st.markdown("**Dense FAISS**")
+            embed_model = st.text_input("Model Embedding", value=str(config.EMBED_MODEL))
+            embed_max_len = st.number_input("Max Sequence Length", min_value=64, max_value=512, value=int(config.EMBED_MAX_LEN), step=32)
+            embed_batch = st.number_input("Batch Size Embedding", min_value=8, max_value=256, value=int(config.EMBED_BATCH), step=8)
+
+        with col3:
+            st.markdown("**Hybrid RRF**")
+            rrf_k = st.number_input("RRF k", min_value=1, max_value=200, value=int(config.RRF_K), step=5)
+            candidates = st.number_input("Kandidat per Retriever", min_value=10, max_value=500, value=int(config.CANDIDATES), step=10)
+
+        btn_col1, btn_col2 = st.columns([2, 1])
+        with btn_col1:
+            save_search_btn = st.form_submit_button("Simpan & Terapkan Parameter Search Engine", type="primary", use_container_width=True)
+        with btn_col2:
+            reset_search_btn = st.form_submit_button("Reset Default", use_container_width=True)
+
+    if save_search_btn:
+        msg = manager.apply_search_settings(
+            bm25_k1=bm25_k1,
+            bm25_b=bm25_b,
+            embed_model=embed_model,
+            embed_max_len=int(embed_max_len),
+            embed_batch=int(embed_batch),
+            rrf_k=int(rrf_k),
+            candidates=int(candidates),
         )
+        st.success(msg)
+        st.rerun()
+
+    if reset_search_btn:
+        msg = manager.apply_search_settings(
+            bm25_k1=1.5,
+            bm25_b=0.75,
+            embed_model="intfloat/multilingual-e5-small",
+            embed_max_len=256,
+            embed_batch=64,
+            rrf_k=60,
+            candidates=100,
+        )
+        st.info("Parameter search engine dikembalikan ke default.")
+        st.rerun()
+
+    st.subheader("Pengaturan Crawler & Filter Artikel")
+    with st.form("crawler_settings_form", border=True):
+        cc1, cc2 = st.columns(2)
+        with cc1:
+            set_email = st.text_input("Contact Email (User-Agent)", value=str(config.CONTACT_EMAIL))
+            set_target = st.number_input("Target Dokumen", min_value=1, max_value=100000, value=int(config.TARGET_DOCS), step=100)
+            set_delay = st.number_input("Crawl Delay (detik, bebas mulai 0.0)", min_value=0.0, max_value=60.0, value=float(config.CRAWL_DELAY), step=0.2)
+        with cc2:
+            set_max_fetch = st.number_input("Max Fetches per Sesi", min_value=1, max_value=100000, value=int(config.MAX_FETCHES), step=100)
+            set_min_len = st.number_input("Panjang Minimal Teks (karakter)", min_value=50, max_value=5000, value=int(getattr(config, "CRAWL_MIN_TEXT_LEN", 300)), step=50)
+            set_req_ihsg = st.checkbox("Wajib mengandung kata kunci IHSG / Indeks Harga Saham Gabungan", value=bool(getattr(config, "CRAWL_REQUIRE_IHSG", True)))
+
+        if st.form_submit_button("Simpan Pengaturan Crawler", type="primary"):
+            config.CONTACT_EMAIL = set_email.strip()
+            config.TARGET_DOCS = int(set_target)
+            config.CRAWL_DELAY = float(set_delay)
+            config.MAX_FETCHES = int(set_max_fetch)
+            config.CRAWL_MIN_TEXT_LEN = int(set_min_len)
+            config.CRAWL_REQUIRE_IHSG = bool(set_req_ihsg)
+            st.success("Pengaturan crawler berhasil diperbarui.")
+            st.rerun()
+
+    st.subheader("Sumber Crawling (Multi-Sumber)")
+    sources = snap["sources"]
+    updated_sources = []
+    for idx, src in enumerate(sources):
+        with st.container(border=True):
+            sc1, sc2 = st.columns([4, 1])
+            with sc1:
+                enabled = st.checkbox(
+                    f"**{src['name']}**",
+                    value=bool(src.get("enabled", True)),
+                    key=f"src_enabled_{idx}",
+                )
+                urls_preview = ", ".join(list(src.get("sitemap_urls") or []) + list(src.get("seed_urls") or []))
+                st.caption(f"URL: `{urls_preview}` | Pola Regex: `{src.get('url_pattern') or '(otomatis per domain)'}`")
+            with sc2:
+                keep = True
+                if idx > 0:
+                    if st.button("Hapus", key=f"src_del_{idx}", icon=":material/delete:", use_container_width=True):
+                        keep = False
+            if keep:
+                src_copy = dict(src)
+                src_copy["enabled"] = enabled
+                updated_sources.append(src_copy)
+
+    if updated_sources != sources:
+        manager.set_sources(updated_sources)
+        st.rerun()
+
+    with st.form("add_source_form", border=True):
+        st.markdown("**Tambah Sumber Crawling Baru**")
+        new_name = st.text_input("Nama sumber", placeholder="Contoh: Bisnis Market / Kontan Investasi")
+        new_url = st.text_input("URL Sitemap XML atau Halaman Awal Berita", placeholder="Contoh: https://market.bisnis.com atau https://.../sitemap.xml")
+        new_pattern = st.text_input("Pola Regex URL artikel (opsional)", placeholder="Kosongkan untuk deteksi otomatis artikel di domain yang sama")
+        if st.form_submit_button("Tambah Sumber", icon=":material/add:", type="primary"):
+            ok, msg = manager.add_source(new_name, new_url, new_pattern)
+            if ok:
+                st.success(msg)
+                st.rerun()
+            else:
+                st.error(msg)
 
 
 manager = get_pipeline_manager()
@@ -262,10 +392,10 @@ _render_sidebar(manager, snap)
 
 st.title("Mesin pencari berita IHSG")
 st.caption(
-    "Perbandingan pencarian leksikal BM25, semantik Dense FAISS, dan Hybrid RRF pada korpus berita CNBC Indonesia."
+    "Perbandingan pencarian leksikal BM25, semantik Dense FAISS, dan Hybrid RRF pada korpus berita pasar modal."
 )
 
-search_tab, eval_tab = st.tabs(["Pencarian berita", "Ringkasan evaluasi"])
+search_tab, eval_tab, settings_tab = st.tabs(["Pencarian berita", "Ringkasan evaluasi", "Pengaturan"])
 
 with search_tab:
     st.pills(
@@ -293,32 +423,29 @@ with search_tab:
                 use_container_width=True,
             )
 
-        col_m, col_k = st.columns([3, 2], vertical_alignment="bottom")
-        with col_m:
-            method_choice = st.segmented_control(
-                "Metode pencarian",
-                options=METHOD_OPTIONS,
-                default=st.session_state["active_method"],
-                key="method_choice",
-            )
-        with col_k:
-            top_k = st.slider(
-                "Jumlah hasil teratas (top-k)",
-                min_value=5,
-                max_value=30,
-                value=st.session_state["active_k"],
-                step=1,
-                key="top_k_slider",
-            )
+    # Kontrol metode & top-k di luar st.form agar otomatis sinkron tanpa tekan Enter
+    col_m, col_k = st.columns([3, 2], vertical_alignment="bottom")
+    with col_m:
+        st.segmented_control(
+            "Metode pencarian (otomatis sinkron)",
+            options=METHOD_OPTIONS,
+            key="active_method",
+        )
+    with col_k:
+        st.slider(
+            "Jumlah hasil teratas (top-k)",
+            min_value=5,
+            max_value=100,
+            step=1,
+            key="active_k",
+        )
 
     if submitted:
         st.session_state["active_query"] = st.session_state["query_input"].strip()
-        st.session_state["active_method"] = method_choice or "Hybrid RRF"
-        st.session_state["active_k"] = top_k
 
     active_query = st.session_state["active_query"]
-    active_method = st.session_state["active_method"]
-    active_k = st.session_state["active_k"]
+    active_method = st.session_state.get("active_method") or "Hybrid RRF"
+    active_k = int(st.session_state.get("active_k") or 10)
 
     results_slot = st.container()
 
@@ -491,3 +618,6 @@ with eval_tab:
                 st.dataframe(err_df.sort_values(diff_col, ascending=True).head(5), hide_index=True)
             else:
                 st.dataframe(err_df, hide_index=True)
+
+with settings_tab:
+    _render_settings_tab(manager, snap)
