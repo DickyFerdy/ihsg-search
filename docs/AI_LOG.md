@@ -350,3 +350,18 @@ Dokumen ini mencatat setiap tugas yang dikerjakan dengan bantuan agen AI, berkas
   - `README.md` & `docs/AI_LOG.md`: Penyelarasan dokumentasi opsi `crawl_delay` dan log pembaruan.
 - **Bagian yang perlu diperiksa manusia:**
   - Jalankan `python run_demo.py` untuk menguji ulang Web UI yang sudah diringkas, lalu tinjau `git status` sebelum merge.
+
+
+---
+
+### [2026-12-13] - Perbaikan Bug & Optimasi Efisiensi (`docs/PROJECT_ANALYSIS.md`)
+- **Tugas:** Mengatasi seluruh temuan bug (#1–#4) dan inefisiensi (#1–#4) hasil audit proyek.
+- **Berkas yang dibuat / diubah:**
+  - `app.py`: Memperbaiki short-circuit `(st.success(msg) or st.rerun())` menjadi `if/else` eksplisit (Bug #1), menambahkan invalidasi cache berbasis `mtime` pada `load_eval_table()` (Bug #3), serta menaikkan interval polling fragment menjadi `3.0` detik.
+  - `crawler/crawler.py`: Mengganti antrean `list.pop(0)` menjadi `collections.deque` (`O(1)`) dan memperbaiki `_source_already_in_queue()` agar kanal baru pada domain yang sama tetap dipindai (Bug #2).
+  - `retrieval/dense.py`: Menambahkan penambahan vektor FAISS secara inkremental (`index.add()`) ketika korpus bertambah sebagai *prefix* tanpa encode ulang dari nol.
+  - `retrieval/bm25.py`: Mengoptimalkan pemilihan top-k menggunakan `heapq.nlargest` (`O(N log k)`).
+  - `config.py`, `retrieval/background.py`, & `.gitignore`: Menambahkan persistensi pengaturan pengguna ke `data/user_settings.json` (Bug #4).
+  - `tests/test_crawler_multisource.py`: Menambahkan pengujian persistensi pengaturan, `heapq.nlargest`, deteksi sumber domain sama, dan indexing FAISS inkremental.
+- **Bagian yang perlu diperiksa manusia:**
+  - Jalankan `python run_demo.py` dan uji tombol **Mulai** / **Stop** / **Tambah Sumber** serta persistensi pengaturan setelah restart.

@@ -4,6 +4,7 @@ Menjalankan crawling terfokus dan idempoten dari CNBC Indonesia maupun
 sumber tambahan yang dikonfigurasi, dengan dukungan graceful stop via stop_event.
 """
 
+from collections import deque
 import json
 import re
 import threading
@@ -145,6 +146,19 @@ def _matches_source_rules(url: str, rules: list[dict]) -> bool:
     return False
 
 
+def _source_already_in_queue(rule: dict, known_urls: list[str], visited_urls: set[str]) -> bool:
+    """Memeriksa apakah antrean/riwayat sudah memuat URL yang cocok dengan pola sumber ini."""
+    if not known_urls:
+        return False
+    all_seen = list(known_urls) + list(visited_urls)
+    if rule["pattern"] is not None:
+        return any(rule["pattern"].match(u) for u in all_seen)
+    seed_prefixes = tuple(u.rstrip("/") for u in rule["seed_urls"])
+    if seed_prefixes:
+        return any(u.startswith(seed_prefixes) for u in all_seen)
+    return False
+
+
 def _discover_urls_from_sources(
     source_rules: list[dict],
     known_urls: list[str],
@@ -158,19 +172,13 @@ def _discover_urls_from_sources(
     update_ui,
     saved_count: int,
 ) -> list[str]:
-    """Memindai sitemap & seed URL dari sumber aktif yang domainnya belum ada di antrean."""
-    existing_domains = {
-        urllib.parse.urlparse(u).netloc.lower()
-        for u in list(known_urls) + list(visited_urls)
-        if u
-    }
+    """Memindai sitemap & seed URL dari sumber aktif yang belum terwakili di antrean."""
     discovered = list(known_urls)
 
     for rule in source_rules:
         if stop_event and stop_event.is_set():
             break
-        # Pindai jika antrean kosong atau domain sumber ini belum pernah dipindai
-        if known_urls and rule["domains"].issubset(existing_domains):
+        if _source_already_in_queue(rule, known_urls, visited_urls):
             continue
 
         for sm_url in rule["sitemap_urls"]:
@@ -351,6 +359,7 @@ def run_crawler(
         known_urls = list(dict.fromkeys(known_urls))
         known_urls.sort(key=_url_sort_key)
     known_set = set(known_urls)
+    known_queue = deque(known_urls)
     consecutive_errors = 0
     fetch_count = 0
     saved_count = len(existing_docs)
@@ -358,7 +367,7 @@ def run_crawler(
     mode_label = "Reproduksi (corpus_urls.txt)" if reproduce_mode else f"Discovery ({active_names})"
 
     update_ui(
-        f"Memulai crawler ({mode_label}) | Antrian: {len(known_urls)} URL",
+        f"Memulai crawler ({mode_label}) | Antrian: {len(known_queue)} URL",
         f"Target: {target_docs} | Delay: {crawl_delay}s | Max fetch: {max_fetches}",
         saved=saved_count,
     )
@@ -366,7 +375,7 @@ def run_crawler(
     interrupted = False
     try:
         with open(config.PATH_CORPUS, "a", encoding="utf-8") as corpus_file:
-            while known_urls and saved_count < target_docs and fetch_count < max_fetches:
+            while known_queue and saved_count < target_docs and fetch_count < max_fetches:
                 if stop_event is not None and stop_event.is_set():
                     interrupted = True
                     update_ui(
@@ -377,7 +386,7 @@ def run_crawler(
                     )
                     break
 
-                url = known_urls.pop(0)
+                url = known_queue.popleft()
                 known_set.discard(url)
                 rp = _get_robots_for_url(url, robots_cache, session, user_agent, request_timeout)
                 if url in visited_urls or not _can_fetch_url(url, rp, user_agent):
@@ -387,7 +396,7 @@ def run_crawler(
 
                 update_ui(
                     f"[Fetch {fetch_count}/{max_fetches}] Mengunduh: {url}",
-                    f"Mode: {mode_label} | Antrian: {len(known_urls)} URL | Error: {consecutive_errors}/{max_consecutive_errors}",
+                    f"Mode: {mode_label} | Antrian: {len(known_queue)} URL | Error: {consecutive_errors}/{max_consecutive_errors}",
                     saved=saved_count,
                 )
 
@@ -417,7 +426,7 @@ def run_crawler(
                             break
                         update_ui(
                             f"HTTP {resp.status_code} dilewati (jeda {crawl_delay}s): {url}",
-                            f"Antrian: {len(known_urls)} URL | Error: {consecutive_errors}/{max_consecutive_errors}",
+                            f"Antrian: {len(known_queue)} URL | Error: {consecutive_errors}/{max_consecutive_errors}",
                             saved=saved_count,
                         )
                         if _sleep_with_stop(crawl_delay, stop_event):
@@ -431,7 +440,7 @@ def run_crawler(
                     if not reproduce_mode:
                         update_ui(
                             f"[Fetch {fetch_count}] Memindai tautan artikel baru di halaman...",
-                            f"Antrian: {len(known_urls)} URL",
+                            f"Antrian: {len(known_queue)} URL",
                             saved=saved_count,
                         )
                         soup = BeautifulSoup(html_content, "html.parser")
@@ -443,9 +452,9 @@ def run_crawler(
                                 if _can_fetch_url(full_u, link_rp, user_agent) and full_u not in visited_urls and full_u not in known_set:
                                     known_set.add(full_u)
                                     if "ihsg" in full_u.lower():
-                                        known_urls.insert(0, full_u)
+                                        known_queue.appendleft(full_u)
                                     else:
-                                        known_urls.append(full_u)
+                                        known_queue.append(full_u)
 
                     update_ui(
                         f"[Fetch {fetch_count}] Mengekstrak & memvalidasi konten artikel...",
@@ -459,14 +468,14 @@ def run_crawler(
                         saved_count += 1
                         update_ui(
                             f"Tersimpan ({saved_count}/{target_docs}): {doc['title']}",
-                            f"Mode: {mode_label} | Fetch: {fetch_count} | Antrian: {len(known_urls)} URL | Jeda {crawl_delay}s",
+                            f"Mode: {mode_label} | Fetch: {fetch_count} | Antrian: {len(known_queue)} URL | Jeda {crawl_delay}s",
                             saved=saved_count,
                             bar_style="info",
                         )
                     else:
                         update_ui(
                             f"Dilewati (tidak lolos filter panjang/topik): {url}",
-                            f"Mode: {mode_label} | Fetch: {fetch_count} | Antrian: {len(known_urls)} URL | Jeda {crawl_delay}s",
+                            f"Mode: {mode_label} | Fetch: {fetch_count} | Antrian: {len(known_queue)} URL | Jeda {crawl_delay}s",
                             saved=saved_count,
                         )
 
@@ -485,7 +494,7 @@ def run_crawler(
                         break
                     update_ui(
                         f"Error {type(e).__name__} \u2014 menunggu jeda {crawl_delay}s...",
-                        f"Error: {consecutive_errors}/{max_consecutive_errors} | Antrian: {len(known_urls)} URL",
+                        f"Error: {consecutive_errors}/{max_consecutive_errors} | Antrian: {len(known_queue)} URL",
                         saved=saved_count,
                     )
                     if _sleep_with_stop(crawl_delay, stop_event):
@@ -511,7 +520,7 @@ def run_crawler(
         for u in visited_urls:
             f.write(u + "\n")
     with open(config.PATH_KNOWN_URLS, "w", encoding="utf-8") as f:
-        for u in known_urls:
+        for u in known_queue:
             f.write(u + "\n")
 
     all_corpus_urls = []
@@ -521,7 +530,7 @@ def run_crawler(
                 if line.strip():
                     all_corpus_urls.append(json.loads(line)["url"])
 
-    if update_corpus_urls and not (reproduce_mode and (interrupted or known_urls)):
+    if update_corpus_urls and not (reproduce_mode and (interrupted or known_queue)):
         with open(config.PATH_CORPUS_URLS, "w", encoding="utf-8") as f:
             for u in all_corpus_urls:
                 f.write(u + "\n")
@@ -538,7 +547,7 @@ def run_crawler(
 
     update_ui(
         final_msg,
-        f"Total fetch sesi ini: {fetch_count} | Sisa antrian: {len(known_urls)} URL",
+        f"Total fetch sesi ini: {fetch_count} | Sisa antrian: {len(known_queue)} URL",
         saved=min(len(all_corpus_urls), target_docs),
         bar_style=final_style,
     )

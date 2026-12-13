@@ -47,13 +47,18 @@ def get_pipeline_manager() -> BackgroundPipelineManager:
 
 
 @st.cache_data(max_entries=4)
+def _read_csv_cached(path_str: str, mtime: float) -> pd.DataFrame:
+    """Membaca CSV dengan cache yang otomatis ter-invalidasi saat mtime file berubah."""
+    return pd.read_csv(path_str)
+
+
 def load_eval_table(path_str: str) -> tuple[pd.DataFrame | None, str | None]:
     """Membaca tabel evaluasi CSV secara aman, mengembalikan (DataFrame, pesan_error)."""
     path = Path(path_str)
     if not path.exists():
         return None, None
     try:
-        return pd.read_csv(path), None
+        return _read_csv_cached(path_str, path.stat().st_mtime), None
     except (pd.errors.EmptyDataError, pd.errors.ParserError, OSError, ValueError) as exc:
         return None, f"Gagal membaca {path.name}: {exc}"
 
@@ -286,7 +291,7 @@ def _render_live_status_content(snap: dict) -> None:
         st.info("Sinkronisasi otomatis aktif selama proses background berjalan.", icon=":material/sync:")
 
 
-@st.fragment(run_every=2.0)
+@st.fragment(run_every=3.0)
 def _render_live_status_polling(manager: BackgroundPipelineManager) -> None:
     """Fragment status sidebar yang selalu terpasang agar ID fragment tidak hilang saat rerun."""
     live_snap = manager.get_snapshot()
@@ -319,11 +324,19 @@ def _render_sidebar(manager: BackgroundPipelineManager, snap: dict) -> None:
             with col_start:
                 if st.button("Mulai", type="primary", icon=":material/cloud_download:", disabled=is_crawling, width="stretch"):
                     ok, msg = manager.start_crawler(int(c_target), float(c_delay), int(c_max_fetch), c_email, bool(c_repro))
-                    (st.success(msg) or st.rerun()) if ok else st.error(msg)
+                    if ok:
+                        st.success(msg)
+                        st.rerun()
+                    else:
+                        st.error(msg)
             with col_stop:
                 if st.button("Stop", type="secondary", icon=":material/stop_circle:", disabled=not is_crawling, width="stretch"):
                     ok, msg = manager.stop_crawler()
-                    (st.warning(msg) or st.rerun()) if ok else st.error(msg)
+                    if ok:
+                        st.warning(msg)
+                        st.rerun()
+                    else:
+                        st.error(msg)
 
         st.divider()
         active_src = [s["name"] for s in snap["sources"] if s.get("enabled", True)]
@@ -384,6 +397,7 @@ def _render_settings_tab(manager: BackgroundPipelineManager, snap: dict) -> None
             email_clean = set_email.strip()
             config.CONTACT_EMAIL, config.TARGET_DOCS, config.CRAWL_DELAY = email_clean, int(set_target), float(set_delay)
             config.MAX_FETCHES, config.CRAWL_MIN_TEXT_LEN, config.CRAWL_REQUIRE_IHSG = int(set_max_fetch), int(set_min_len), bool(set_req_ihsg)
+            config.save_user_settings()
             st.session_state["_pending_crawl_sync"] = {
                 "bg_crawl_email": email_clean,
                 "bg_crawl_target": int(set_target),
@@ -420,7 +434,11 @@ def _render_settings_tab(manager: BackgroundPipelineManager, snap: dict) -> None
         new_pattern = st.text_input("Pola Regex URL artikel (opsional)", placeholder="Kosongkan untuk deteksi otomatis artikel di domain yang sama")
         if st.form_submit_button("Tambah Sumber", icon=":material/add:", type="primary"):
             ok, msg = manager.add_source(new_name, new_url, new_pattern)
-            (st.success(msg) or st.rerun()) if ok else st.error(msg)
+            if ok:
+                st.success(msg)
+                st.rerun()
+            else:
+                st.error(msg)
 
 
 manager = get_pipeline_manager()

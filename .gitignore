@@ -13,6 +13,7 @@ data/corpus.jsonl
 data/pool_to_label.csv
 data/visited_urls.txt
 data/known_urls.txt
+data/user_settings.json
 
 # Indeks turunan
 indexes/

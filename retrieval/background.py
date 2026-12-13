@@ -195,6 +195,7 @@ class BackgroundPipelineManager:
         config.EMBED_BATCH = int(embed_batch)
         config.RRF_K = int(rrf_k)
         config.CANDIDATES = int(candidates)
+        config.save_user_settings()
 
         if need_dense_rebuild:
             for p in (config.PATH_FAISS_INDEX, config.PATH_DENSE_IDS):
@@ -226,10 +227,11 @@ class BackgroundPipelineManager:
         return True, "Parameter search engine berhasil diterapkan secara langsung."
 
     def set_sources(self, sources: list[dict]) -> None:
-        """Memperbarui daftar sumber crawling aktif."""
+        """Memperbarui daftar sumber crawling aktif dan menyimpannya ke disk."""
         with self._lock:
             self.sources = copy.deepcopy(sources)
             config.CRAWL_SOURCES = copy.deepcopy(sources)
+        config.save_user_settings()
 
     def add_source(self, name: str, url: str, url_pattern: str = "") -> tuple[bool, str]:
         """Menambahkan sumber crawling baru (sitemap XML atau halaman indeks berita)."""
@@ -258,6 +260,7 @@ class BackgroundPipelineManager:
         with self._lock:
             self.sources.append(new_src)
             config.CRAWL_SOURCES = copy.deepcopy(self.sources)
+        config.save_user_settings()
         return True, f"Sumber '{name_clean}' berhasil ditambahkan."
 
     def start_crawler(

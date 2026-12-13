@@ -1,5 +1,6 @@
 """Konfigurasi terpusat dan konstanta untuk proyek Mini Search Engine IHSG."""
 
+import json
 import random
 from pathlib import Path
 
@@ -59,6 +60,7 @@ PATH_POOL_TO_LABEL = PATH_DATA_DIR / "pool_to_label.csv"
 PATH_QRELS = PATH_DATA_DIR / "qrels.csv"
 PATH_VISITED_URLS = PATH_DATA_DIR / "visited_urls.txt"
 PATH_KNOWN_URLS = PATH_DATA_DIR / "known_urls.txt"
+PATH_USER_SETTINGS = PATH_DATA_DIR / "user_settings.json"
 
 PATH_BM25_TOKENS = PATH_INDEXES_DIR / "bm25_tokens.pkl"
 PATH_FAISS_INDEX = PATH_INDEXES_DIR / "faiss.index"
@@ -73,4 +75,36 @@ PATH_ERROR_ANALYSIS = PATH_RESULTS_DIR / "error_analysis.csv"
 for _dir in [PATH_DATA_DIR, PATH_INDEXES_DIR, PATH_RESULTS_DIR]:
     _dir.mkdir(parents=True, exist_ok=True)
 
+_PERSISTENT_KEYS = (
+    "CONTACT_EMAIL", "TARGET_DOCS", "CRAWL_DELAY", "MAX_FETCHES",
+    "CRAWL_MIN_TEXT_LEN", "CRAWL_REQUIRE_IHSG", "CRAWL_SOURCES",
+    "BM25_K1", "BM25_B", "EMBED_MODEL", "EMBED_MAX_LEN", "EMBED_BATCH",
+    "RRF_K", "CANDIDATES",
+)
+
+
+def load_user_settings(settings_path: Path | None = None) -> None:
+    """Memuat pengaturan tersimpan dari user_settings.json jika tersedia."""
+    path = Path(settings_path or PATH_USER_SETTINGS)
+    if not path.exists():
+        return
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            for key in _PERSISTENT_KEYS:
+                if key in data:
+                    globals()[key] = data[key]
+    except Exception:
+        pass
+
+
+def save_user_settings(settings_path: Path | None = None) -> None:
+    """Menyimpan pengaturan runtime saat ini ke user_settings.json."""
+    path = Path(settings_path or PATH_USER_SETTINGS)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {key: globals()[key] for key in _PERSISTENT_KEYS if key in globals()}
+    path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+load_user_settings()
 print("Konfigurasi dan pustaka berhasil dimuat. Direktori siap.")
