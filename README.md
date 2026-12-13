@@ -58,7 +58,7 @@ Seluruh konstanta dikelola terpusat di [config.py](config.py):
 |---|---|---|
 | `SEED` | `42` | Seed acak tetap untuk `random`, `numpy`, dan pengacakan pooling |
 | `TARGET_DOCS` | `2000` | Jumlah artikel korpus target |
-| `CRAWL_DELAY` | `2.0` | Jeda default antar permintaan HTTP crawler di notebook (detik); di Web UI dapat diatur mulai `0.0` |
+| `CRAWL_DELAY` | `2.0` | Jeda default antar permintaan HTTP crawler (detik); di Web UI tersedia opsi `< 2.0` dengan peringatan risiko |
 | `MAX_FETCHES` | `8000` | Batas aman maksimum pengambilan halaman per sesi |
 | `CRAWL_MIN_TEXT_LEN` | `300` | Panjang minimal teks artikel (karakter) |
 | `CRAWL_REQUIRE_IHSG` | `True` | Filter wajib memuat kata kunci `ihsg` / `indeks harga saham gabungan` |

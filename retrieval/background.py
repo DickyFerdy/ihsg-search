@@ -167,8 +167,9 @@ class BackgroundPipelineManager:
         embed_batch: int,
         rrf_k: int,
         candidates: int,
-    ) -> str:
-        """Menerapkan parameter search engine dan memperbarui retriever/indeks seperlunya."""
+        confirm_rebuild: bool = False,
+    ) -> tuple[bool, str]:
+        """Menerapkan parameter search engine secara aman dan memperbarui retriever/indeks."""
         embed_model_clean = (embed_model or "").strip() or config.EMBED_MODEL
 
         need_dense_rebuild = (
@@ -179,6 +180,13 @@ class BackgroundPipelineManager:
             float(bm25_k1) != float(config.BM25_K1)
             or float(bm25_b) != float(config.BM25_B)
         )
+
+        if need_dense_rebuild:
+            with self._lock:
+                if self._index_thread is not None and self._index_thread.is_alive():
+                    return False, "Indeks masih sedang dibangun di background. Tunggu hingga selesai sebelum mengubah model Dense."
+            if not confirm_rebuild:
+                return False, "Perubahan model atau max sequence length akan membangun ulang indeks Dense FAISS. Centang konfirmasi terlebih dahulu."
 
         config.BM25_K1 = float(bm25_k1)
         config.BM25_B = float(bm25_b)
@@ -197,7 +205,7 @@ class BackgroundPipelineManager:
                 self.dense_retriever = None
                 self.hybrid_retriever = None
             self.ensure_indexing_started(force_rebuild=True)
-            return "Parameter disimpan. Indeks Dense FAISS sedang dibangun ulang di background."
+            return True, "Parameter disimpan. Indeks Dense FAISS sedang dibangun ulang di background."
 
         with self._lock:
             if need_bm25_reinit and self.bm25_retriever is not None:
@@ -215,7 +223,7 @@ class BackgroundPipelineManager:
                     k_rrf=int(rrf_k),
                 )
 
-        return "Parameter search engine berhasil diterapkan secara langsung."
+        return True, "Parameter search engine berhasil diterapkan secara langsung."
 
     def set_sources(self, sources: list[dict]) -> None:
         """Memperbarui daftar sumber crawling aktif."""
@@ -278,6 +286,7 @@ class BackgroundPipelineManager:
 
             self._crawler_stop_event.clear()
             self.crawler_state = "running"
+            self.crawler_error = ""
             self.crawler_status = "Mempersiapkan crawler..."
             self.crawler_detail = f"Target: {target_docs} artikel | Delay: {crawl_delay}s"
             self.crawler_saved = _count_existing_corpus()
@@ -356,6 +365,7 @@ class BackgroundPipelineManager:
                 stop_event=self._crawler_stop_event,
                 sources=sources_snapshot,
                 allow_fast_crawl=True,
+                update_corpus_urls=False,
             )
             after_count = _count_existing_corpus()
             with self._lock:
@@ -368,6 +378,7 @@ class BackgroundPipelineManager:
         except Exception as exc:
             with self._lock:
                 self.crawler_state = "error"
+                self.crawler_error = str(exc)
                 self.crawler_status = f"Crawler gagal: {exc}"
 
     def get_snapshot(self) -> dict:

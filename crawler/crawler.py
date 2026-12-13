@@ -145,6 +145,88 @@ def _matches_source_rules(url: str, rules: list[dict]) -> bool:
     return False
 
 
+def _discover_urls_from_sources(
+    source_rules: list[dict],
+    known_urls: list[str],
+    visited_urls: set[str],
+    robots_cache: dict,
+    session,
+    user_agent: str,
+    request_timeout: int,
+    crawl_delay: float,
+    stop_event: threading.Event | None,
+    update_ui,
+    saved_count: int,
+) -> list[str]:
+    """Memindai sitemap & seed URL dari sumber aktif yang domainnya belum ada di antrean."""
+    existing_domains = {
+        urllib.parse.urlparse(u).netloc.lower()
+        for u in list(known_urls) + list(visited_urls)
+        if u
+    }
+    discovered = list(known_urls)
+
+    for rule in source_rules:
+        if stop_event and stop_event.is_set():
+            break
+        # Pindai jika antrean kosong atau domain sumber ini belum pernah dipindai
+        if known_urls and rule["domains"].issubset(existing_domains):
+            continue
+
+        for sm_url in rule["sitemap_urls"]:
+            if stop_event and stop_event.is_set():
+                break
+            sm_rp = _get_robots_for_url(sm_url, robots_cache, session, user_agent, request_timeout)
+            if not _can_fetch_url(sm_url, sm_rp, user_agent):
+                continue
+            update_ui(
+                f"Membaca sitemap ({rule['name']}): {sm_url}",
+                f"Menemukan kandidat URL artikel (delay {crawl_delay} dtk)",
+                saved=saved_count,
+            )
+            try:
+                resp = session.get(sm_url, timeout=request_timeout)
+                if resp.status_code == 200:
+                    root = ET.fromstring(resp.content)
+                    ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+                    for loc in root.findall(".//sm:loc", ns):
+                        u = loc.text.strip() if loc.text else ""
+                        if u and _matches_source_rules(u, source_rules) and u not in visited_urls:
+                            rp = _get_robots_for_url(u, robots_cache, session, user_agent, request_timeout)
+                            if _can_fetch_url(u, rp, user_agent):
+                                discovered.append(u)
+                _sleep_with_stop(crawl_delay, stop_event)
+            except Exception as e:
+                update_ui(f"Peringatan: gagal membaca sitemap ({type(e).__name__})", sm_url, saved=saved_count)
+
+        for seed_url in rule["seed_urls"]:
+            if stop_event and stop_event.is_set():
+                break
+            seed_rp = _get_robots_for_url(seed_url, robots_cache, session, user_agent, request_timeout)
+            if not _can_fetch_url(seed_url, seed_rp, user_agent):
+                continue
+            update_ui(
+                f"Memindai halaman awal ({rule['name']}): {seed_url}",
+                f"Kandidat sementara: {len(discovered)} URL",
+                saved=saved_count,
+            )
+            try:
+                resp = session.get(seed_url, timeout=request_timeout)
+                if resp.status_code == 200:
+                    soup = BeautifulSoup(resp.text, "html.parser")
+                    for a_tag in soup.find_all("a", href=True):
+                        full_u = urllib.parse.urljoin(seed_url, a_tag["href"]).split("#")[0]
+                        if _matches_source_rules(full_u, source_rules) and full_u not in visited_urls:
+                            rp = _get_robots_for_url(full_u, robots_cache, session, user_agent, request_timeout)
+                            if _can_fetch_url(full_u, rp, user_agent):
+                                discovered.append(full_u)
+                _sleep_with_stop(crawl_delay, stop_event)
+            except Exception as e:
+                update_ui(f"Peringatan: gagal memindai halaman awal ({type(e).__name__})", seed_url, saved=saved_count)
+
+    return discovered
+
+
 def _create_default_ui(target_docs: int):
     """Membuat UI monitor: widget ipywidgets jika tersedia, fallback ke print."""
     try:
@@ -176,6 +258,7 @@ def run_crawler(
     stop_event: threading.Event | None = None,
     sources: list[dict] | None = None,
     allow_fast_crawl: bool = False,
+    update_corpus_urls: bool = True,
 ):
     """Menjalankan crawling berita pasar modal secara terfokus, multi-sumber, dan idempoten."""
     target_docs = int(config.TARGET_DOCS if target_docs is None else target_docs)
@@ -251,64 +334,20 @@ def run_crawler(
                     saved=len(existing_docs),
                 )
 
-    if not known_urls and not reproduce_mode:
-        for rule in source_rules:
-            if stop_event and stop_event.is_set():
-                break
-            for sm_url in rule["sitemap_urls"]:
-                if stop_event and stop_event.is_set():
-                    break
-                update_ui(
-                    f"Membaca sitemap ({rule['name']}): {sm_url}",
-                    f"Menemukan kandidat URL artikel (delay {crawl_delay} dtk)",
-                    saved=len(existing_docs),
-                )
-                try:
-                    resp = session.get(sm_url, timeout=request_timeout)
-                    if resp.status_code == 200:
-                        root = ET.fromstring(resp.content)
-                        ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
-                        for loc in root.findall(".//sm:loc", ns):
-                            u = loc.text.strip() if loc.text else ""
-                            if u and _matches_source_rules(u, source_rules) and u not in visited_urls:
-                                rp = _get_robots_for_url(u, robots_cache, session, user_agent, request_timeout)
-                                if _can_fetch_url(u, rp, user_agent):
-                                    known_urls.append(u)
-                    _sleep_with_stop(crawl_delay, stop_event)
-                except Exception as e:
-                    update_ui(
-                        f"Peringatan: gagal membaca sitemap ({type(e).__name__})",
-                        sm_url,
-                        saved=len(existing_docs),
-                    )
-
-            for seed_url in rule["seed_urls"]:
-                if stop_event and stop_event.is_set():
-                    break
-                update_ui(
-                    f"Memindai halaman awal ({rule['name']}): {seed_url}",
-                    f"Kandidat sementara: {len(known_urls)} URL",
-                    saved=len(existing_docs),
-                )
-                try:
-                    resp = session.get(seed_url, timeout=request_timeout)
-                    if resp.status_code == 200:
-                        soup = BeautifulSoup(resp.text, "html.parser")
-                        for a_tag in soup.find_all("a", href=True):
-                            full_u = urllib.parse.urljoin(seed_url, a_tag["href"]).split("#")[0]
-                            if _matches_source_rules(full_u, source_rules) and full_u not in visited_urls:
-                                rp = _get_robots_for_url(full_u, robots_cache, session, user_agent, request_timeout)
-                                if _can_fetch_url(full_u, rp, user_agent):
-                                    known_urls.append(full_u)
-                    _sleep_with_stop(crawl_delay, stop_event)
-                except Exception as e:
-                    update_ui(
-                        f"Peringatan: gagal memindai halaman awal ({type(e).__name__})",
-                        seed_url,
-                        saved=len(existing_docs),
-                    )
-
     if not reproduce_mode:
+        known_urls = _discover_urls_from_sources(
+            source_rules=source_rules,
+            known_urls=known_urls,
+            visited_urls=visited_urls,
+            robots_cache=robots_cache,
+            session=session,
+            user_agent=user_agent,
+            request_timeout=request_timeout,
+            crawl_delay=crawl_delay,
+            stop_event=stop_event,
+            update_ui=update_ui,
+            saved_count=len(existing_docs),
+        )
         known_urls = list(dict.fromkeys(known_urls))
         known_urls.sort(key=_url_sort_key)
     known_set = set(known_urls)
@@ -482,7 +521,7 @@ def run_crawler(
                 if line.strip():
                     all_corpus_urls.append(json.loads(line)["url"])
 
-    if not (reproduce_mode and (interrupted or known_urls)):
+    if update_corpus_urls and not (reproduce_mode and (interrupted or known_urls)):
         with open(config.PATH_CORPUS_URLS, "w", encoding="utf-8") as f:
             for u in all_corpus_urls:
                 f.write(u + "\n")

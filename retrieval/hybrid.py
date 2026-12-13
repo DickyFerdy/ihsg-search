@@ -54,18 +54,33 @@ class HybridRetriever:
         self.candidates = candidates if candidates is not None else config.CANDIDATES
         self.k_rrf = k_rrf if k_rrf is not None else config.RRF_K
 
-    def search(self, query: str, k: int = 10) -> list[tuple[str, float]]:
-        """Mencari k dokumen teratas dengan mengambil candidates teratas dari BM25 dan Dense,
-        lalu menggabungkannya menggunakan RRF.
-        """
+    def search_with_details(self, query: str, k: int = 10) -> tuple[list[tuple[str, float]], dict[str, str]]:
+        """Mencari k dokumen teratas sekaligus mengembalikan asal peringkat BM25 & Dense dalam 1x pass."""
         bm25_results = self.bm25_retriever.search(query, k=self.candidates)
         dense_results = self.dense_retriever.search(query, k=self.candidates)
 
         if not bm25_results and not dense_results:
-            return []
+            return [], {}
 
-        fused = reciprocal_rank_fusion([bm25_results, dense_results], k_rrf=self.k_rrf)
-        return fused[:k]
+        bm25_ranks = {doc_id: rank for rank, (doc_id, _) in enumerate(bm25_results, start=1)}
+        dense_ranks = {doc_id: rank for rank, (doc_id, _) in enumerate(dense_results, start=1)}
+        fused = reciprocal_rank_fusion([bm25_results, dense_results], k_rrf=self.k_rrf)[:k]
+
+        breakdown = {
+            doc_id: (
+                f"{f'BM25 #{bm25_ranks[doc_id]}' if doc_id in bm25_ranks else 'BM25 -'} | "
+                f"{f'Dense #{dense_ranks[doc_id]}' if doc_id in dense_ranks else 'Dense -'}"
+            )
+            for doc_id, _ in fused
+        }
+        return fused, breakdown
+
+    def search(self, query: str, k: int = 10) -> list[tuple[str, float]]:
+        """Mencari k dokumen teratas dengan mengambil candidates teratas dari BM25 dan Dense,
+        lalu menggabungkannya menggunakan RRF.
+        """
+        fused, _ = self.search_with_details(query, k=k)
+        return fused
 
 
 def get_process_memory_mb() -> float:

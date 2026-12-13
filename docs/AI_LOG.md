@@ -335,3 +335,18 @@ Dokumen ini mencatat setiap tugas yang dikerjakan dengan bantuan agen AI, berkas
 - **Bagian yang perlu diperiksa manusia:**
   - Jalankan `python run_demo.py` dan pastikan terminal bebas dari traceback `torchvision` maupun warning fragment.
   - Tinjau dokumen [docs/READINESS_APP_AND_WIZARD.md](READINESS_APP_AND_WIZARD.md) dan `git status` sebelum commit.
+
+
+---
+
+### [2026-12-13] - Perbaikan Review Pra-Merge & Refactoring Ringkas
+- **Tugas:** Menindaklanjuti seluruh catatan review sebelum merge ke `main` sekaligus meringkas kode agar lebih mudah dibaca dan tidak terjadi duplikasi.
+- **Berkas yang dibuat / diubah:**
+  - `retrieval/hybrid.py`: Menambahkan `HybridRetriever.search_with_details()` agar penggabungan RRF dan rincian peringkat BM25/Dense dihitung dalam 1x pass.
+  - `crawler/crawler.py`: Mengekstrak helper `_discover_urls_from_sources()` (memindai sumber baru meski antrean lama belum kosong + cek `robots.txt` pada `sm_url`/`seed_url`) dan menambahkan `update_corpus_urls: bool = True` untuk melindungi `data/corpus_urls.txt` saat dijalankan dari Web UI.
+  - `retrieval/background.py`: Menambahkan guard `confirm_rebuild` & pengecekan `_index_thread.is_alive()` pada `apply_search_settings()`, meneruskan `update_corpus_urls=False` dari Web UI, serta mengisi `self.crawler_error`.
+  - `app.py`: Dirapikan dari ~760 baris menjadi ~370 baris melalui helper `_render_method_panel()`, memakai 1x encoding Hybrid, mengganti `use_container_width=True` -> `width="stretch"`, menghapus `unsafe_allow_html=True` (`:orange-background[...]`), mengembalikan `alt=`, key deterministik, peringatan `crawl_delay < 2.0`, dan konfirmasi rebuild Dense.
+  - `tests/test_crawler_multisource.py`: Menambahkan `setUp`/`tearDown` pemulihan `config.*` serta unit test `search_with_details()` dan guard `confirm_rebuild`.
+  - `README.md` & `docs/AI_LOG.md`: Penyelarasan dokumentasi opsi `crawl_delay` dan log pembaruan.
+- **Bagian yang perlu diperiksa manusia:**
+  - Jalankan `python run_demo.py` untuk menguji ulang Web UI yang sudah diringkas, lalu tinjau `git status` sebelum merge.
